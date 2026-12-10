@@ -1,11 +1,13 @@
 package app.tally.data.db
 
 import android.content.Context
+import androidx.room.AutoMigration
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
 import app.tally.data.model.CategoryEntity
+import app.tally.data.model.ChatMessageEntity
 import app.tally.data.model.MonthlyPlanEntity
 import app.tally.data.model.SubscriptionEntity
 import app.tally.data.model.TransactionEntity
@@ -16,15 +18,18 @@ import app.tally.data.model.TransactionEntity
         TransactionEntity::class,
         MonthlyPlanEntity::class,
         SubscriptionEntity::class,
+        ChatMessageEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun categoryDao(): CategoryDao
     abstract fun transactionDao(): TransactionDao
     abstract fun planDao(): PlanDao
     abstract fun subscriptionDao(): SubscriptionDao
+    abstract fun chatDao(): ChatDao
 
     companion object {
         const val NAME = "tally.db"

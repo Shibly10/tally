@@ -2,18 +2,30 @@ package app.tally.ui.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.tally.ai.ChatTurn
+import app.tally.ai.LlmException
+import app.tally.ai.LlmProviders
+import app.tally.ai.ProviderConfig
+import app.tally.ai.ProviderKind
+import app.tally.ai.Role
 import app.tally.data.model.MonthlyPlanEntity
 import app.tally.data.model.PlanMode
+import app.tally.data.repo.AiSettings
 import app.tally.data.repo.LedgerRepository
+import app.tally.data.repo.SecretStore
 import app.tally.data.repo.SettingsStore
+import app.tally.data.repo.UsageSnapshot
 import app.tally.domain.Dates
 import app.tally.domain.Money
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.YearMonth
@@ -36,13 +48,23 @@ data class PlanForm(
     val isValid: Boolean get() = budgetCents > 0 || goalCents > 0 || (incomeCents ?: 0) > 0
 }
 
+data class AiUiState(
+    val settings: AiSettings = AiSettings(),
+    val hasKey: Boolean = false,
+    val usage: UsageSnapshot = UsageSnapshot(YearMonth.now().toString()),
+    val testResult: String? = null,
+    val testing: Boolean = false,
+)
+
 sealed interface SettingsEvent {
     data object PlanSaved : SettingsEvent
+    data class Toast(val text: String) : SettingsEvent
 }
 
 class SettingsViewModel(
     private val repo: LedgerRepository,
     private val settings: SettingsStore,
+    private val secrets: SecretStore,
 ) : ViewModel() {
     val month: YearMonth = YearMonth.now()
 
@@ -53,6 +75,21 @@ class SettingsViewModel(
 
     private val _events = MutableSharedFlow<SettingsEvent>(extraBufferCapacity = 4)
     val events: SharedFlow<SettingsEvent> = _events.asSharedFlow()
+
+    // ---- AI ----
+    private val keyPresence = MutableStateFlow(0) // bumped whenever a key is saved or removed
+    private val testState = MutableStateFlow<Pair<Boolean, String?>>(false to null)
+
+    val ai: StateFlow<AiUiState> = combine(settings.ai, settings.usage, keyPresence, testState) { ai, usage, _, test ->
+        val kind = ai.provider
+        AiUiState(
+            settings = ai,
+            hasKey = kind != null && secrets.has(SecretStore.apiKeyName(kind.name)),
+            usage = usage,
+            testing = test.first,
+            testResult = test.second,
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AiUiState())
 
     init {
         viewModelScope.launch {
@@ -67,6 +104,8 @@ class SettingsViewModel(
             )
         }
     }
+
+    // ---- Plan form ----
 
     fun onIncomeChange(value: String) = _form.update { f ->
         val income = Money.parse(value)
@@ -100,7 +139,6 @@ class SettingsViewModel(
     fun setMode(mode: PlanMode) = _form.update { it.copy(mode = mode) }
     fun setRollover(enabled: Boolean) = _form.update { it.copy(rollover = enabled) }
 
-    /** Derived fields never go negative in the UI; the arithmetic still shows the overshoot. */
     private fun derived(cents: Long): String = if (cents <= 0) "0" else Money.toInput(cents)
 
     fun savePlan() {
@@ -121,4 +159,56 @@ class SettingsViewModel(
     }
 
     fun setBiometricLock(enabled: Boolean) = settings.setBiometricLock(enabled)
+
+    // ---- AI settings ----
+
+    fun setProvider(kind: ProviderKind?) {
+        settings.setAiProvider(kind)
+        testState.value = false to null
+    }
+
+    fun setModel(kind: ProviderKind, model: String) = settings.setAiModel(kind, model)
+    fun setBaseUrl(kind: ProviderKind, url: String) = settings.setAiBaseUrl(kind, url)
+    fun setTokenCap(text: String) = settings.setMonthlyTokenCap(text.filter { it.isDigit() }.toLongOrNull() ?: 0)
+
+    fun saveKey(kind: ProviderKind, key: String) {
+        if (key.isBlank()) return
+        secrets.put(SecretStore.apiKeyName(kind.name), key)
+        keyPresence.update { it + 1 }
+        testState.value = false to null
+        viewModelScope.launch { _events.emit(SettingsEvent.Toast("Key saved to the Android Keystore")) }
+    }
+
+    fun removeKey(kind: ProviderKind) {
+        secrets.remove(SecretStore.apiKeyName(kind.name))
+        keyPresence.update { it + 1 }
+        testState.value = false to null
+    }
+
+    fun testConnection() {
+        val ai = settings.ai.value
+        val kind = ai.provider ?: return
+        val key = secrets.get(SecretStore.apiKeyName(kind.name)) ?: run {
+            testState.value = false to "Save a key first."
+            return
+        }
+        testState.value = true to null
+        viewModelScope.launch {
+            val config = ProviderConfig(kind, ai.modelFor(kind), ai.baseUrlFor(kind), key)
+            val result = runCatching {
+                LlmProviders.create(config).complete(
+                    system = "Reply with the single word OK.",
+                    turns = listOf(ChatTurn(Role.USER, "ping")),
+                    jsonMode = false,
+                )
+            }
+            testState.value = false to result.fold(
+                onSuccess = {
+                    settings.recordUsage(it.inputTokens, it.outputTokens)
+                    "Connected. ${config.model} replied “${it.text.trim().take(40)}”."
+                },
+                onFailure = { e -> (e as? LlmException)?.message ?: "Failed: ${e.message}" },
+            )
+        }
+    }
 }

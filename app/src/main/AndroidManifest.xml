@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <!-- Only used to reach the AI provider the user configures in Settings. -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <application
         android:name=".TallyApp"

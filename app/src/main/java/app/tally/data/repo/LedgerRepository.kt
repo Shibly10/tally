@@ -3,6 +3,7 @@ package app.tally.data.repo
 import androidx.room.withTransaction
 import app.tally.data.db.AppDatabase
 import app.tally.data.model.CategoryEntity
+import app.tally.data.model.ChatMessageEntity
 import app.tally.data.model.MonthlyPlanEntity
 import app.tally.data.model.SubscriptionEntity
 import app.tally.data.model.TransactionEntity
@@ -25,6 +26,7 @@ class LedgerRepository(private val db: AppDatabase) {
     private val transactions = db.transactionDao()
     private val plans = db.planDao()
     private val subscriptions = db.subscriptionDao()
+    private val chat = db.chatDao()
 
     // ---- Categories ----
     fun observeCategories(): Flow<List<CategoryEntity>> = categories.observeAll()
@@ -108,6 +110,13 @@ class LedgerRepository(private val db: AppDatabase) {
         source = TxSource.SUBSCRIPTION,
         subscriptionId = sub.id,
     )
+
+    // ---- Chat history ----
+    fun observeChat(): Flow<List<ChatMessageEntity>> = chat.observeAll()
+    suspend fun latestChat(limit: Int): List<ChatMessageEntity> = chat.latest(limit).asReversed()
+    suspend fun addChatMessage(message: ChatMessageEntity): Long = chat.insert(message)
+    suspend fun markChatUndone(id: Long) = chat.markUndone(id)
+    suspend fun clearChat() = chat.clear()
 
     // ---- Month snapshot (everything the dashboard and the assistant need) ----
 

@@ -2,14 +2,19 @@ package app.tally.ui.chat
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.tally.ai.ChatTurn
+import app.tally.ai.Role
+import app.tally.data.model.ChatMessageEntity
 import app.tally.data.model.TxSource
 import app.tally.data.repo.LedgerRepository
+import app.tally.domain.Assistant
 import app.tally.domain.AssistantReply
-import app.tally.domain.LocalAssistant
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 data class ChatMessage(
@@ -20,33 +25,38 @@ data class ChatMessage(
     val undone: Boolean = false,
 )
 
-/**
- * Phase 1: an in-memory conversation backed by the offline parser. Phase 2 swaps the
- * assistant for an LLM provider and persists the thread.
- */
+/** The persisted conversation. The AI sees only the last few turns as context. */
 class ChatViewModel(
-    private val assistant: LocalAssistant,
+    private val assistant: Assistant,
     private val repo: LedgerRepository,
 ) : ViewModel() {
-    private var nextId = 1L
 
-    private val _messages = MutableStateFlow(listOf(ChatMessage(0, fromUser = false, text = WELCOME)))
-    val messages: StateFlow<List<ChatMessage>> = _messages.asStateFlow()
+    val messages: StateFlow<List<ChatMessage>> = repo.observeChat()
+        .map { list ->
+            if (list.isEmpty()) listOf(ChatMessage(WELCOME_ID, fromUser = false, text = welcomeText()))
+            else list.map { ChatMessage(it.id, it.fromUser, it.text, it.undoTransactionId, it.undone) }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
 
+    val isAiConfigured: Boolean get() = assistant.isAiConfigured
+
     fun send(text: String) {
         val line = text.trim()
         if (line.isEmpty() || _busy.value) return
-        _messages.update { it + ChatMessage(nextId++, fromUser = true, text = line) }
         _busy.value = true
         viewModelScope.launch {
-            val reply = runCatching { assistant.handle(line, TxSource.CHAT) }
+            val history = repo.latestChat(HISTORY)
+                .filter { !it.undone }
+                .map { ChatTurn(if (it.fromUser) Role.USER else Role.ASSISTANT, it.text) }
+            repo.addChatMessage(ChatMessageEntity(fromUser = true, text = line))
+            val reply = runCatching { assistant.handle(line, TxSource.CHAT, history) }
                 .getOrElse { AssistantReply("Something went wrong: ${it.message}") }
-            _messages.update {
-                it + ChatMessage(nextId++, fromUser = false, text = reply.text, undoTransactionId = reply.undoTransactionId)
-            }
+            repo.addChatMessage(
+                ChatMessageEntity(fromUser = false, text = reply.text, undoTransactionId = reply.undoTransactionId),
+            )
             _busy.value = false
         }
     }
@@ -55,17 +65,27 @@ class ChatViewModel(
         val txId = message.undoTransactionId ?: return
         viewModelScope.launch {
             repo.deleteTransactionById(txId)
-            _messages.update { list ->
-                list.map { if (it.id == message.id) it.copy(undone = true) else it }
-            }
+            repo.markChatUndone(message.id)
         }
     }
 
-    companion object {
-        const val WELCOME =
+    fun clear() {
+        viewModelScope.launch { repo.clearChat() }
+    }
+
+    private fun welcomeText(): String =
+        if (assistant.isAiConfigured) {
+            "Hi, I'm Tally. Tell me what you earned or spent, ask whether you can afford something, " +
+                "or set a budget or savings goal. I only ever see a summary of your ledger, never the whole thing."
+        } else {
             "Hi, I'm Tally. Tell me what you earned or spent, or ask whether you can afford something.\n\n" +
                 "Right now I work offline with short phrases like “lunch 12” or " +
-                "“can I spend 80 on shoes?”. Once an AI provider is connected in Settings " +
-                "I'll understand anything you type."
+                "“can I spend 80 on shoes?”. Connect an AI provider in Settings and I'll " +
+                "understand anything you type."
+        }
+
+    companion object {
+        private const val HISTORY = 12
+        private const val WELCOME_ID = -1L
     }
 }

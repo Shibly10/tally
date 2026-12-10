@@ -19,6 +19,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,6 +49,8 @@ fun SettingsScreen(
 ) {
     val form by vm.form.collectAsStateWithLifecycle()
     val biometricLock by vm.biometricLock.collectAsStateWithLifecycle()
+    val ai by vm.ai.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val canUseBiometrics = remember {
@@ -61,11 +65,15 @@ fun SettingsScreen(
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     onPlanSaved()
                 }
+                is SettingsEvent.Toast -> snackbar.showSnackbar(event.text)
             }
         }
     }
 
-    Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(snackbar) },
+    ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -157,15 +165,7 @@ fun SettingsScreen(
                 }
             }
 
-            SettingsCard(title = "AI assistant") {
-                Text(
-                    "Coming next. You'll be able to connect Gemini, Anthropic, or any OpenAI-compatible " +
-                        "endpoint with your own key. Keys live in the Android Keystore on this phone and " +
-                        "are sent only to the provider you choose.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            AiSettingsCard(state = ai, vm = vm)
 
             SettingsCard(title = "About") {
                 Text("Tally ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleSmall)

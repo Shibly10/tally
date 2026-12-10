@@ -15,7 +15,10 @@ Built for personal use on a Pixel and installed over USB. No Play Store, no fees
 - **Subscriptions.** Recurring charges with next due date, billing cycle, cancel-by date
   and a monthly-commitment total. Charges are posted to the ledger automatically on the
   due date.
-- **Chat.** Same quick-add brain in a conversation. An LLM provider slots in here in phase 2.
+- **Chat.** A persisted conversation with the assistant. Offline it understands short
+  phrases; with an AI provider connected it understands anything, and can log expenses and
+  income, answer "can I afford X", set a budget or savings goal, and add subscriptions.
+  Every reply that writes to the ledger has a one-tap Undo.
 - **Settings.** Monthly budget *or* savings goal (same math, two views), rollover, and a
   biometric lock.
 - **Backup.** Android auto backup is enabled for the database and settings, and only when
@@ -28,8 +31,8 @@ phrases answers and parses input; it never computes your numbers.
 
 | Phase | Scope |
 |---|---|
-| 1 | Ledger, plan, subscriptions, biometric lock, backup *(this release)* |
-| 2 | Pluggable AI providers (Gemini, Anthropic, OpenAI-compatible) with structured actions |
+| 1 | Ledger, plan, subscriptions, biometric lock, backup *(done)* |
+| 2 | Pluggable AI providers (Gemini, Anthropic, OpenAI-compatible) with structured actions *(done)* |
 | 3 | Receipt capture: on-device OCR, then the model extracts merchant / total / items |
 | 4 | Quiet notifications for due subscriptions and periodic budget nudges; home-screen widget |
 | 5 | Recurring-charge detection, CSV export, GitHub release pipeline |
@@ -68,12 +71,38 @@ adb install app/build/outputs/apk/release/app-release.apk
 `keystore.properties` and `*.jks` are git-ignored. Back the keystore up somewhere safe; a
 lost key means a future build cannot update the installed app.
 
+## AI assistant (bring your own key)
+
+Settings → AI assistant. Pick a provider, paste a key, tap **Test connection**.
+
+| Provider | Default model | Notes |
+|---|---|---|
+| Gemini | `gemini-2.5-flash` | Key from Google AI Studio. The free tier is enough for one person. |
+| Anthropic | `claude-opus-5-5` | Key from the Anthropic Console. `claude-haiku-5-5` is the budget option. Server-side fallback is enabled on models that support it. |
+| OpenAI-compatible | `gpt-4o-mini` | Any `chat/completions` endpoint over HTTPS: OpenAI, OpenRouter, Groq, Mistral, a tunnelled Ollama. Set the endpoint field. |
+
+How a message is handled:
+
+1. The app builds a compact summary: budget, spent, remaining, safe-to-spend, the last
+   eight transaction titles, upcoming subscriptions, and the category list.
+2. The model returns a JSON object: a short reply plus a list of actions
+   (`add_expense`, `add_income`, `can_afford`, `set_budget`, `set_savings_goal`,
+   `add_subscription`).
+3. The app executes the actions itself and appends the exact figures. The model never
+   computes a total or a verdict, and never sees the full database.
+4. If the call fails for any reason, the offline parser answers instead and says why.
+
+A monthly token cap in Settings stops calls once reached. Usage for the month is shown
+next to it.
+
 ## Privacy and security
 
 - Data is stored in the app's private sandbox, which Android encrypts at rest.
 - Optional biometric / screen-lock gate on launch.
-- No network permission in phase 1. Phase 2 adds it only for the AI provider you configure,
-  and API keys will be stored in the Android Keystore, never in files or the repository.
+- The only network use is the AI provider you configure. API keys are encrypted with a
+  hardware-backed Android Keystore key and kept in a preferences file that the backup rules
+  exclude, so a key never leaves the phone and is never in the repository.
+- Only `https://` endpoints are accepted.
 - Cloud backup is refused by the manifest rules unless the device supports end-to-end
   encrypted backup.
 

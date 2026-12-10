@@ -26,7 +26,7 @@ class TallyViewModelFactory(private val container: AppContainer) : ViewModelProv
         modelClass.isAssignableFrom(ChatViewModel::class.java) ->
             ChatViewModel(container.assistant, container.repository)
         modelClass.isAssignableFrom(SettingsViewModel::class.java) ->
-            SettingsViewModel(container.repository, container.settings)
+            SettingsViewModel(container.repository, container.settings, container.secrets)
         else -> throw IllegalArgumentException("Unknown ViewModel ${modelClass.name}")
     } as T
 }

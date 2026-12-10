@@ -7,8 +7,8 @@ import app.tally.data.model.SubscriptionEntity
 import app.tally.data.model.TransactionWithCategory
 import app.tally.data.model.TxSource
 import app.tally.data.repo.LedgerRepository
+import app.tally.domain.Assistant
 import app.tally.domain.AssistantReply
-import app.tally.domain.LocalAssistant
 import app.tally.domain.MonthSnapshot
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -30,7 +30,7 @@ data class HomeUiState(
 
 class HomeViewModel(
     private val repo: LedgerRepository,
-    private val assistant: LocalAssistant,
+    private val assistant: Assistant,
 ) : ViewModel() {
     val today: LocalDate = LocalDate.now()
     private val month: YearMonth = YearMonth.from(today)

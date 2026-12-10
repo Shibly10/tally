@@ -8,6 +8,7 @@ import androidx.room.Transaction
 import androidx.room.Update
 import androidx.room.Upsert
 import app.tally.data.model.CategoryEntity
+import app.tally.data.model.ChatMessageEntity
 import app.tally.data.model.MonthlyPlanEntity
 import app.tally.data.model.SubscriptionEntity
 import app.tally.data.model.TransactionEntity
@@ -82,6 +83,24 @@ interface PlanDao {
 
     @Upsert
     suspend fun upsert(plan: MonthlyPlanEntity)
+}
+
+@Dao
+interface ChatDao {
+    @Query("SELECT * FROM chat_messages ORDER BY createdAt, id")
+    fun observeAll(): Flow<List<ChatMessageEntity>>
+
+    @Query("SELECT * FROM chat_messages ORDER BY createdAt DESC, id DESC LIMIT :limit")
+    suspend fun latest(limit: Int): List<ChatMessageEntity>
+
+    @Insert
+    suspend fun insert(message: ChatMessageEntity): Long
+
+    @Query("UPDATE chat_messages SET undone = 1 WHERE id = :id")
+    suspend fun markUndone(id: Long)
+
+    @Query("DELETE FROM chat_messages")
+    suspend fun clear()
 }
 
 @Dao

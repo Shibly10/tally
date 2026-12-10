@@ -1,0 +1,174 @@
+package app.tally.domain
+
+import app.tally.ai.ChatTurn
+import app.tally.ai.LlmException
+import app.tally.ai.LlmProviders
+import app.tally.ai.ProviderConfig
+import app.tally.ai.Role
+import app.tally.data.model.BillingCycle
+import app.tally.data.model.TxSource
+import app.tally.data.repo.LedgerRepository
+import app.tally.data.repo.SecretStore
+import app.tally.data.repo.SettingsStore
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.LocalDate
+import java.time.YearMonth
+import kotlinx.coroutines.flow.first
+
+/**
+ * Sends the user's line plus a compact ledger summary to the configured model, asks for a
+ * JSON object of actions, executes those actions locally, and composes the reply.
+ *
+ * The model only ever sees aggregates and recent titles, never the full database, and it
+ * never computes a verdict: affordability answers come from [MonthSnapshot.verdict].
+ */
+class AiAssistant(
+    private val repo: LedgerRepository,
+    private val settings: SettingsStore,
+    private val secrets: SecretStore,
+    private val executor: ActionExecutor,
+) {
+    fun currentConfig(): ProviderConfig? {
+        val ai = settings.ai.value
+        val kind = ai.provider ?: return null
+        val key = secrets.get(SecretStore.apiKeyName(kind.name)) ?: return null
+        return ProviderConfig(kind, ai.modelFor(kind), ai.baseUrlFor(kind), key)
+    }
+
+    val isConfigured: Boolean get() = currentConfig() != null
+
+    suspend fun handle(text: String, history: List<ChatTurn>, source: TxSource): AssistantReply {
+        val config = currentConfig() ?: throw LlmException("No AI provider configured")
+        val cap = settings.ai.value.monthlyTokenCap
+        if (cap > 0 && settings.usage.value.totalTokens >= cap) {
+            throw LlmException("Monthly token cap reached (${settings.usage.value.totalTokens} of $cap)")
+        }
+
+        val today = LocalDate.now()
+        val system = buildSystemPrompt(today)
+        val turns = history.takeLast(MAX_HISTORY) + ChatTurn(Role.USER, text)
+        val result = LlmProviders.create(config).complete(system, turns, jsonMode = true)
+        settings.recordUsage(result.inputTokens, result.outputTokens)
+
+        val parsed = parse(result.text)
+        val outcomes = parsed.actions.map { executor.execute(it, source, today) }
+        val reply = buildString {
+            if (parsed.reply.isNotBlank()) append(parsed.reply.trim())
+            outcomes.forEach { outcome ->
+                if (isNotEmpty()) append("\n\n")
+                append(outcome.text)
+            }
+            if (isEmpty()) append("Done.")
+        }
+        // One undo per reply: the first transaction written, which is what people expect.
+        return AssistantReply(reply, outcomes.firstNotNullOfOrNull { it.undoTransactionId })
+    }
+
+    private suspend fun buildSystemPrompt(today: LocalDate): String {
+        val month = YearMonth.from(today)
+        val snap = repo.snapshot(month, today)
+        val categories = repo.getCategories()
+        val expenseCategories = categories.filter { !it.forIncome }.joinToString(", ") { it.name }
+        val recent = repo.observeRecent(8).first()
+        val upcoming = repo.observeUpcomingSubscriptions(today, 14).first()
+
+        return buildString {
+            appendLine("You are Tally, a budgeting assistant inside a private personal-finance app. Currency is USD.")
+            appendLine("Today is ${Dates.formatLong(today)}.")
+            appendLine()
+            appendLine("LEDGER SNAPSHOT (${Dates.formatMonth(month)}):")
+            if (snap.isConfigured) {
+                appendLine("- budget ${Money.format(snap.budgetCents)}, spent ${Money.format(snap.spentCents)}, remaining ${Money.format(snap.remainingCents)}")
+                appendLine("- safe to spend today ${Money.format(snap.safeTodayCents)}, ${snap.daysLeft} days left, daily pace ${Money.format(snap.dailyPaceCents)}")
+                if (snap.upcomingCents > 0) appendLine("- subscriptions still due this month ${Money.format(snap.upcomingCents)}")
+            } else {
+                appendLine("- no budget or savings goal set yet")
+            }
+            appendLine("- income so far ${Money.format(snap.incomeCents)}")
+            if (recent.isNotEmpty()) {
+                appendLine("- recent: " + recent.joinToString("; ") {
+                    "${it.tx.title} ${Money.formatSigned(it.tx.amountCents, it.tx.type)} (${Dates.formatShort(LocalDate.ofEpochDay(it.tx.epochDay))})"
+                })
+            }
+            if (upcoming.isNotEmpty()) {
+                appendLine("- upcoming subscriptions: " + upcoming.joinToString("; ") {
+                    "${it.name} ${Money.format(it.amountCents)} on ${Dates.formatShort(LocalDate.ofEpochDay(it.nextDueEpochDay))}"
+                })
+            }
+            appendLine()
+            appendLine("Expense categories (pick one exactly): $expenseCategories")
+            appendLine()
+            appendLine("Respond with ONLY a JSON object, no markdown, in this shape:")
+            appendLine("""{"reply": "one or two short friendly sentences", "actions": [ ... ]}""")
+            appendLine("Allowed actions (amounts are plain numbers in dollars):")
+            appendLine("""- {"type":"add_expense","amount":6.5,"title":"Coffee","category":"Dining","days_ago":0}""")
+            appendLine("""- {"type":"add_income","amount":2400,"title":"Paycheck","days_ago":0}""")
+            appendLine("""- {"type":"can_afford","amount":80,"title":"shoes"}""")
+            appendLine("""- {"type":"set_budget","amount":1300}""")
+            appendLine("""- {"type":"set_savings_goal","amount":500}""")
+            appendLine("""- {"type":"add_subscription","name":"Netflix","amount":15.49,"cycle":"monthly","next_due":"2026-12-20"}""")
+            appendLine("Rules:")
+            appendLine("- Use an empty actions list for questions, advice or chit-chat.")
+            appendLine("- Never compute totals, remaining amounts or verdicts yourself; the app appends exact figures after your reply. For 'can I afford X' emit can_afford and keep the reply to a few words.")
+            appendLine("- Do not restate what was logged; the app says that. Keep the reply under 40 words, warm, no emojis, no markdown.")
+            appendLine("- Titles are short and capitalized. cycle is one of weekly, monthly, quarterly, yearly.")
+            appendLine("- Only log what the user clearly stated. If an amount is missing, ask for it in the reply with no actions.")
+            append("- You are not a financial adviser; keep suggestions practical and tied to the snapshot above.")
+        }
+    }
+
+    private data class Parsed(val reply: String, val actions: List<AssistantAction>)
+
+    private fun parse(raw: String): Parsed {
+        val json = extractJsonObject(raw) ?: return Parsed(raw.trim(), emptyList())
+        val reply = json.optString("reply")
+        val actions = mutableListOf<AssistantAction>()
+        val array = json.optJSONArray("actions") ?: JSONArray()
+        for (i in 0 until array.length()) {
+            val item = array.optJSONObject(i) ?: continue
+            toAction(item)?.let { actions.add(it) }
+        }
+        return Parsed(reply, actions)
+    }
+
+    private fun toAction(item: JSONObject): AssistantAction? {
+        val cents = Money.parse(item.optString("amount")) ?: 0
+        return when (item.optString("type")) {
+            "add_expense" -> if (cents > 0) AssistantAction.AddExpense(
+                cents = cents,
+                title = item.optString("title").ifBlank { "Expense" },
+                category = item.optString("category").ifBlank { null },
+                daysAgo = item.optLong("days_ago", 0).coerceIn(0, 365),
+            ) else null
+            "add_income" -> if (cents > 0) AssistantAction.AddIncome(
+                cents = cents,
+                title = item.optString("title").ifBlank { "Income" },
+                daysAgo = item.optLong("days_ago", 0).coerceIn(0, 365),
+            ) else null
+            "can_afford" -> if (cents > 0) AssistantAction.CanAfford(cents, item.optString("title").ifBlank { null }) else null
+            "set_budget" -> if (cents > 0) AssistantAction.SetBudget(cents) else null
+            "set_savings_goal" -> if (cents > 0) AssistantAction.SetSavingsGoal(cents) else null
+            "add_subscription" -> {
+                val cycle = BillingCycle.entries.firstOrNull { it.name.equals(item.optString("cycle"), ignoreCase = true) }
+                    ?: BillingCycle.MONTHLY
+                val nextDue = runCatching { LocalDate.parse(item.optString("next_due")) }.getOrDefault(LocalDate.now())
+                val name = item.optString("name")
+                if (cents > 0 && name.isNotBlank()) AssistantAction.AddSubscription(name, cents, cycle, nextDue) else null
+            }
+            else -> null
+        }
+    }
+
+    private fun extractJsonObject(raw: String): JSONObject? {
+        val cleaned = raw.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
+        val start = cleaned.indexOf('{')
+        val end = cleaned.lastIndexOf('}')
+        if (start < 0 || end <= start) return null
+        return runCatching { JSONObject(cleaned.substring(start, end + 1)) }.getOrNull()
+    }
+
+    companion object {
+        private const val MAX_HISTORY = 12
+    }
+}
