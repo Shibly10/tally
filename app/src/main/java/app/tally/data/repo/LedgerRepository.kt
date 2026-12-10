@@ -41,6 +41,14 @@ class LedgerRepository(private val db: AppDatabase) {
     fun observeRecent(limit: Int): Flow<List<TransactionWithCategory>> =
         transactions.observeRecent(limit)
 
+    fun observeTransactionsSince(fromDay: Long): Flow<List<TransactionEntity>> =
+        transactions.observeSince(fromDay)
+
+    suspend fun allTransactionsWithCategory(): List<TransactionWithCategory> =
+        transactions.getAllWithCategory()
+
+    suspend fun allSubscriptions(): List<SubscriptionEntity> = subscriptions.observeActive().first()
+
     fun observeTotal(type: TxType, month: YearMonth): Flow<Long> {
         val (from, to) = Dates.range(month)
         return transactions.observeTotal(type.name, from, to)

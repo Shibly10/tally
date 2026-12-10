@@ -24,6 +24,18 @@ Built for personal use on a Pixel and installed over USB. No Play Store, no fees
   it, and the AI (or the offline parser without a key) extracts merchant, total, date,
   category and line items. You check a review sheet before anything is saved. The photo
   is deleted after reading; the items go into the transaction note.
+- **Quiet notifications.** Subscription reminders a few days before each charge, cancel-by
+  reminders, and a budget check-in every few days between 9am and 9pm. Both channels are
+  low importance: a status-bar icon, no pop-up, no sound. A background job runs every six
+  hours to post due charges and send these without the app being opened.
+- **Widget.** A home-screen card with today's safe-to-spend, refreshed when you leave the
+  app and by the background job.
+- **Looks recurring.** The Subs tab suggests expenses that repeat at a steady interval and
+  amount and are not tracked yet; one tap turns a suggestion into a subscription.
+- **Export.** Transactions and subscriptions as CSV through the share sheet.
+- **AI cost.** Token usage per model and an estimated dollar cost for the month, shown in
+  Settings and on the Chat chip. Anthropic prices are built in; others are typed in from
+  the provider's pricing page.
 - **Settings.** Monthly budget *or* savings goal (same math, two views), rollover, and a
   biometric lock.
 - **Backup.** Android auto backup is enabled for the database and settings, and only when
@@ -39,8 +51,8 @@ phrases answers and parses input; it never computes your numbers.
 | 1 | Ledger, plan, subscriptions, biometric lock, backup *(done)* |
 | 2 | Pluggable AI providers (Gemini, Anthropic, OpenAI-compatible) with structured actions *(done)* |
 | 3 | Receipt capture: on-device OCR, then the model extracts merchant / total / items *(done)* |
-| 4 | Quiet notifications for due subscriptions and periodic budget nudges; home-screen widget |
-| 5 | Recurring-charge detection, CSV export, GitHub release pipeline |
+| 4 | Quiet notifications for due subscriptions and periodic budget check-ins; home-screen widget *(done)* |
+| 5 | Recurring-charge detection, CSV export, GitHub release pipeline *(done)* |
 
 ## Build
 
@@ -75,6 +87,18 @@ adb install app/build/outputs/apk/release/app-release.apk
 
 `keystore.properties` and `*.jks` are git-ignored. Back the keystore up somewhere safe; a
 lost key means a future build cannot update the installed app.
+
+Debug and release are separate apps (`app.tally.debug` labelled "Tally (debug)" and
+`app.tally`), with separate data. Use the release one day to day.
+
+## Releases on GitHub
+
+Two workflows under `.github/workflows`:
+
+- **Build** runs on every push and pull request and uploads a debug APK as an artifact.
+- **Release** runs when you push a tag like `v0.5.0`, builds the release APK and attaches
+  it to a GitHub Release. Add the four secrets named at the top of `release.yml` and the
+  APK is signed with your key; without them it is unsigned.
 
 ## AI assistant (bring your own key)
 

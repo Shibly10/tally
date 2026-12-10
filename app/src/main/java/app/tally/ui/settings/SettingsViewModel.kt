@@ -1,5 +1,6 @@
 package app.tally.ui.settings
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.tally.ai.ChatTurn
@@ -12,6 +13,7 @@ import app.tally.ai.Role
 import app.tally.ai.TokenPrice
 import app.tally.data.model.MonthlyPlanEntity
 import app.tally.data.model.PlanMode
+import app.tally.data.export.CsvExporter
 import app.tally.data.repo.AiSettings
 import app.tally.data.repo.LedgerRepository
 import app.tally.data.repo.NotificationSettings
@@ -77,13 +79,27 @@ private data class ModelList(
 sealed interface SettingsEvent {
     data object PlanSaved : SettingsEvent
     data class Toast(val text: String) : SettingsEvent
+    /** A file ready for the system share sheet. */
+    data class Share(val uri: Uri, val mimeType: String, val title: String) : SettingsEvent
 }
 
 class SettingsViewModel(
     private val repo: LedgerRepository,
     private val settings: SettingsStore,
     private val secrets: SecretStore,
+    private val exporter: CsvExporter,
 ) : ViewModel() {
+
+    fun exportTransactions() = export("Transactions") { exporter.exportTransactions() }
+    fun exportSubscriptions() = export("Subscriptions") { exporter.exportSubscriptions() }
+
+    private fun export(title: String, produce: suspend () -> Uri) {
+        viewModelScope.launch {
+            runCatching { produce() }
+                .onSuccess { _events.emit(SettingsEvent.Share(it, "text/csv", "$title CSV")) }
+                .onFailure { _events.emit(SettingsEvent.Toast("Export failed: ${it.message}")) }
+        }
+    }
     val month: YearMonth = YearMonth.now()
 
     private val _form = MutableStateFlow(PlanForm())

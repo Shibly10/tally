@@ -45,6 +45,13 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions ORDER BY epochDay DESC, createdAt DESC LIMIT :limit")
     fun observeRecent(limit: Int): Flow<List<TransactionWithCategory>>
 
+    @Transaction
+    @Query("SELECT * FROM transactions ORDER BY epochDay, createdAt")
+    suspend fun getAllWithCategory(): List<TransactionWithCategory>
+
+    @Query("SELECT * FROM transactions WHERE epochDay >= :fromDay")
+    fun observeSince(fromDay: Long): Flow<List<TransactionEntity>>
+
     @Query(
         "SELECT COALESCE(SUM(amountCents), 0) FROM transactions " +
             "WHERE type = :type AND epochDay BETWEEN :from AND :to"

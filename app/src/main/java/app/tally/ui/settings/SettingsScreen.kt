@@ -1,5 +1,6 @@
 package app.tally.ui.settings
 
+import android.content.Intent
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
 import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
@@ -15,6 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -67,6 +69,15 @@ fun SettingsScreen(
                     onPlanSaved()
                 }
                 is SettingsEvent.Toast -> snackbar.showSnackbar(event.text)
+                is SettingsEvent.Share -> {
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = event.mimeType
+                        putExtra(Intent.EXTRA_STREAM, event.uri)
+                        putExtra(Intent.EXTRA_SUBJECT, event.title)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    context.startActivity(Intent.createChooser(send, event.title))
+                }
             }
         }
     }
@@ -169,6 +180,14 @@ fun SettingsScreen(
             AiSettingsCard(state = ai, vm = vm)
 
             NotificationsCard(state = notifications, vm = vm)
+
+            SettingsCard(title = "Your data") {
+                Hint("Plain CSV files, shared through Android's share sheet to Drive, email, or any app you pick.")
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(onClick = vm::exportTransactions, modifier = Modifier.weight(1f)) { Text("Export transactions") }
+                    OutlinedButton(onClick = vm::exportSubscriptions, modifier = Modifier.weight(1f)) { Text("Export subscriptions") }
+                }
+            }
 
             SettingsCard(title = "About") {
                 Text("Tally ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleSmall)

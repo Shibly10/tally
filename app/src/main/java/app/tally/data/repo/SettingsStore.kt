@@ -105,6 +105,17 @@ class SettingsStore(context: Context) {
         return true
     }
 
+    // ---- Recurring-charge suggestions the user said no to ----
+
+    private val _dismissedCandidates = MutableStateFlow(prefs.getStringSet(KEY_DISMISSED, emptySet()).orEmpty())
+    val dismissedCandidates: StateFlow<Set<String>> = _dismissedCandidates
+
+    fun dismissCandidate(key: String) {
+        val updated = _dismissedCandidates.value + key
+        prefs.edit().putStringSet(KEY_DISMISSED, updated).apply()
+        _dismissedCandidates.value = updated
+    }
+
     private fun readNotifications() = NotificationSettings(
         subscriptionReminders = prefs.getBoolean(KEY_NOTIFY_SUBS, true),
         budgetCheckins = prefs.getBoolean(KEY_NOTIFY_CHECKINS, true),
@@ -206,5 +217,6 @@ class SettingsStore(context: Context) {
         private const val KEY_CHECKIN_DAYS = "checkin_every_days"
         private const val KEY_LAST_CHECKIN = "last_checkin_epoch_day"
         private const val KEY_NOTIFIED = "notified_keys"
+        private const val KEY_DISMISSED = "dismissed_recurring"
     }
 }

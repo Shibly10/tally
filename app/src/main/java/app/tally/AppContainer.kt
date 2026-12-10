@@ -2,6 +2,7 @@ package app.tally
 
 import android.content.Context
 import app.tally.data.db.AppDatabase
+import app.tally.data.export.CsvExporter
 import app.tally.data.receipt.ReceiptScanner
 import app.tally.data.repo.LedgerRepository
 import app.tally.data.repo.SecretStore
@@ -26,4 +27,5 @@ class AppContainer(context: Context) {
 
     private val receiptScanner: ReceiptScanner by lazy { ReceiptScanner(context.applicationContext) }
     val receipts: ReceiptService by lazy { ReceiptService(receiptScanner, aiAssistant, repository) }
+    val exporter: CsvExporter by lazy { CsvExporter(context.applicationContext, repository) }
 }

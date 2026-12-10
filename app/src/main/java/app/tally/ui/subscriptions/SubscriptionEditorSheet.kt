@@ -59,6 +59,8 @@ fun SubscriptionEditorSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val defaultCategory = categories.firstOrNull { it.name == "Subscriptions" }?.id
+    // A pre-filled draft from the recurring detector has id 0: new, but with fields set.
+    val isNew = initial == null || initial.id == 0L
 
     var name by remember { mutableStateOf(initial?.name ?: "") }
     var amount by remember { mutableStateOf(initial?.let { Money.toInput(it.amountCents) } ?: "") }
@@ -101,7 +103,7 @@ fun SubscriptionEditorSheet(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Text(
-                if (initial == null) "New subscription" else "Edit subscription",
+                if (isNew) "New subscription" else "Edit subscription",
                 style = MaterialTheme.typography.titleLarge,
             )
 
@@ -179,7 +181,7 @@ fun SubscriptionEditorSheet(
 
             Spacer(Modifier.height(4.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (initial != null) {
+                if (initial != null && !isNew) {
                     OutlinedButton(
                         onClick = { confirmDelete = true },
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
