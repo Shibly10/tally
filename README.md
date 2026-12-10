@@ -24,6 +24,17 @@ Built for personal use on a Pixel and installed over USB. No Play Store, no fees
   it, and the AI (or the offline parser without a key) extracts merchant, total, date,
   category and line items. You check a review sheet before anything is saved. The photo
   is deleted after reading; the items go into the transaction note.
+- **Notes.** Sticky notes that know about money. A note can be a task, a checklist, a timed
+  reminder, or a planned payment. Type “call dentist tomorrow 3pm” on Home and it
+  becomes a note with a reminder; “pay plumber $120 friday” is earmarked against the
+  budget until you tick it, and ticking it offers to log the expense. Repeating notes roll
+  forward. Photograph a handwritten list to turn it into a checklist. Long-press the app icon
+  for a new note.
+- **Your day.** A Today card on Home with overdue and due notes plus today's charges, a
+  “Your day” sheet the first time you open the app each day when something is due,
+  and an optional one-line morning notification.
+- **Check-in card.** The periodic financial guidance, always on Home: where the month stands
+  in plain words, plus the latest one-line AI tip with a button for a fresh one.
 - **Quiet notifications.** Subscription reminders a few days before each charge, cancel-by
   reminders, and a budget check-in every few days between 9am and 9pm. Both channels are
   low importance: a status-bar icon, no pop-up, no sound. A background job runs every six
