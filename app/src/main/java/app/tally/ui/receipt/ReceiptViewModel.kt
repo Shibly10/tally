@@ -7,6 +7,7 @@ import app.tally.data.model.CategoryEntity
 import app.tally.data.repo.LedgerRepository
 import app.tally.domain.ReceiptDraft
 import app.tally.domain.ReceiptService
+import app.tally.ui.lock.LockGate
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -43,12 +44,14 @@ class ReceiptViewModel(
     fun prepareCapture(): Uri = service.newCaptureUri().also { pendingUri = it }
 
     fun onCaptured(success: Boolean) {
+        LockGate.clear()
         val uri = pendingUri ?: return
         pendingUri = null
         if (success) read(uri)
     }
 
     fun onPicked(uri: Uri?) {
+        LockGate.clear()
         if (uri != null) read(uri)
     }
 

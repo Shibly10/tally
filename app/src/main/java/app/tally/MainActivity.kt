@@ -9,14 +9,18 @@ import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
 import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
 import androidx.biometric.BiometricPrompt
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.tally.ui.LocalViewModelFactory
 import app.tally.ui.TallyViewModelFactory
+import app.tally.ui.lock.LockGate
 import app.tally.ui.lock.LockScreen
 import app.tally.ui.navigation.TallyNavHost
 import app.tally.ui.theme.TallyTheme
@@ -45,7 +49,12 @@ class MainActivity : FragmentActivity() {
             CompositionLocalProvider(LocalViewModelFactory provides factory) {
                 TallyTheme {
                     val isLocked by locked.collectAsStateWithLifecycle()
-                    if (isLocked) LockScreen(onUnlock = ::showBiometricPrompt) else TallyNavHost()
+                    // The lock is an opaque overlay, not a replacement: the screens underneath,
+                    // their view models and any pending activity result (a receipt photo) survive.
+                    Box(Modifier.fillMaxSize()) {
+                        TallyNavHost()
+                        if (isLocked) LockScreen(onUnlock = ::showBiometricPrompt)
+                    }
                 }
             }
         }
@@ -58,8 +67,9 @@ class MainActivity : FragmentActivity() {
 
     override fun onStop() {
         super.onStop()
-        // Re-lock every time the app leaves the foreground.
-        if (container.settings.biometricLock.value) locked.value = true
+        // Re-lock when the app leaves the foreground, unless it sent the user away itself
+        // (camera, gallery) and is waiting for them to come back.
+        if (container.settings.biometricLock.value && !LockGate.isBypassing) locked.value = true
     }
 
     private fun showBiometricPrompt() {

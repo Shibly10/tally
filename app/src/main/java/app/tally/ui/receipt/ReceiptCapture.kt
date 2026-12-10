@@ -41,12 +41,16 @@ import app.tally.domain.ReceiptDraft
 import app.tally.ui.components.CategoryPicker
 import app.tally.ui.components.DateField
 import app.tally.ui.components.MoneyField
+import app.tally.ui.lock.LockGate
 
 /**
  * Two launchers the caller can trigger (camera, gallery) plus the reading spinner, the
  * review sheet and the error dialog, all driven by [ReceiptViewModel].
  */
 class ReceiptLaunchers(val takePhoto: () -> Unit, val pickImage: () -> Unit)
+
+/** Long enough to take a careful photo, short enough that a forgotten camera re-locks. */
+private const val RESULT_GRACE_MS = 4 * 60 * 1000L
 
 @Composable
 fun rememberReceiptLaunchers(vm: ReceiptViewModel): ReceiptLaunchers {
@@ -58,8 +62,15 @@ fun rememberReceiptLaunchers(vm: ReceiptViewModel): ReceiptLaunchers {
     }
     return remember(vm) {
         ReceiptLaunchers(
-            takePhoto = { camera.launch(vm.prepareCapture()) },
-            pickImage = { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+            takePhoto = {
+                // Leaving for the camera must not re-lock the app on the way back.
+                LockGate.allowBackgroundFor(RESULT_GRACE_MS)
+                camera.launch(vm.prepareCapture())
+            },
+            pickImage = {
+                LockGate.allowBackgroundFor(RESULT_GRACE_MS)
+                gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            },
         )
     }
 }
