@@ -47,6 +47,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import app.tally.ai.ProviderKind
+import app.tally.domain.Money
 
 /**
  * Provider picker, model dropdown fed by the provider's live model list, endpoint, key,
@@ -164,13 +165,73 @@ private fun ProviderFields(kind: ProviderKind, state: AiUiState, vm: SettingsVie
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
     )
+    UsageAndCost(kind = kind, state = state, vm = vm)
+}
+
+/**
+ * Token totals, an estimated dollar cost, and the price-per-million fields that drive the
+ * estimate. Prices are pre-filled where known and otherwise typed in from the provider's
+ * pricing page, because they change too often to ship in the app.
+ */
+@Composable
+private fun UsageAndCost(kind: ProviderKind, state: AiUiState, vm: SettingsViewModel) {
     val usage = state.usage
+    val model = state.settings.modelFor(kind)
+    var priceIn by remember(model, state.price) { mutableStateOf(formatPrice(state.price.inputPerMillion)) }
+    var priceOut by remember(model, state.price) { mutableStateOf(formatPrice(state.price.outputPerMillion)) }
+
+    val costLine = when {
+        usage.calls == 0 -> "No AI calls yet this month."
+        usage.estimatedCostCents == null -> "Set the prices below to see the cost."
+        usage.costIsPartial -> "About ${Money.format(usage.estimatedCostCents!!)} this month (some calls used a model with no price set)."
+        else -> "About ${Money.format(usage.estimatedCostCents!!)} this month."
+    }
+    Text(
+        "THIS MONTH",
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Text(costLine, style = MaterialTheme.typography.titleSmall)
     Hint(
-        "This month: ${usage.calls} ${if (usage.calls == 1) "call" else "calls"}, " +
+        "${usage.calls} ${if (usage.calls == 1) "call" else "calls"}, " +
             "${usage.inputTokens} tokens in, ${usage.outputTokens} out" +
-            if (settings.monthlyTokenCap > 0) " of a ${settings.monthlyTokenCap} cap." else ".",
+            if (state.settings.monthlyTokenCap > 0) " of a ${state.settings.monthlyTokenCap} cap." else ".",
+    )
+    if (usage.perModel.size > 1) {
+        usage.perModel.forEach { m ->
+            Hint(
+                "${m.model}: ${m.inputTokens} in / ${m.outputTokens} out" +
+                    (m.costCents?.let { " ≈ ${Money.format(it)}" } ?: " (no price)"),
+            )
+        }
+    }
+
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        OutlinedTextField(
+            value = priceIn,
+            onValueChange = { priceIn = it; vm.setPrice(model, it, priceOut) },
+            modifier = Modifier.weight(1f),
+            label = { Text("$ per 1M in") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        )
+        OutlinedTextField(
+            value = priceOut,
+            onValueChange = { priceOut = it; vm.setPrice(model, priceIn, it) },
+            modifier = Modifier.weight(1f),
+            label = { Text("$ per 1M out") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        )
+    }
+    Hint(
+        if (state.price.isKnown) "Prices for $model. Check them against the provider's pricing page now and then."
+        else "No built-in price for $model. Copy the input and output prices per million tokens from the provider's pricing page.",
     )
 }
+
+private fun formatPrice(value: Double): String =
+    if (value == 0.0) "" else value.toBigDecimal().stripTrailingZeros().toPlainString()
 
 /**
  * An editable dropdown: the list comes from the provider's own models endpoint, and the

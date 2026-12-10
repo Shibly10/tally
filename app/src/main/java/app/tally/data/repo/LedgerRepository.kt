@@ -46,6 +46,16 @@ class LedgerRepository(private val db: AppDatabase) {
         return transactions.observeTotal(type.name, from, to)
     }
 
+    /** Category name to spend, largest first, for the month. Uncategorised is "Other". */
+    suspend fun observeCategoryTotalsThisMonth(month: YearMonth): List<Pair<String, Long>> {
+        val (from, to) = Dates.range(month)
+        val names = categories.getAll().associate { it.id to it.name }
+        return transactions.observeCategoryTotals(from, to).first()
+            .map { (names[it.categoryId] ?: "Other") to it.total }
+            .sortedByDescending { it.second }
+            .take(4)
+    }
+
     suspend fun addTransaction(tx: TransactionEntity): Long = transactions.insert(tx)
     suspend fun updateTransaction(tx: TransactionEntity) = transactions.update(tx)
     suspend fun deleteTransaction(tx: TransactionEntity) = transactions.delete(tx)

@@ -25,7 +25,7 @@ class TallyViewModelFactory(private val container: AppContainer) : ViewModelProv
         modelClass.isAssignableFrom(SubscriptionsViewModel::class.java) ->
             SubscriptionsViewModel(container.repository)
         modelClass.isAssignableFrom(ChatViewModel::class.java) ->
-            ChatViewModel(container.assistant, container.repository)
+            ChatViewModel(container.assistant, container.repository, container.settings)
         modelClass.isAssignableFrom(SettingsViewModel::class.java) ->
             SettingsViewModel(container.repository, container.settings, container.secrets)
         modelClass.isAssignableFrom(ReceiptViewModel::class.java) ->

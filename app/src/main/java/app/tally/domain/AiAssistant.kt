@@ -49,7 +49,7 @@ class AiAssistant(
         val system = buildSystemPrompt(today)
         val turns = history.takeLast(MAX_HISTORY) + ChatTurn(Role.USER, text)
         val result = LlmProviders.create(config).complete(system, turns, jsonMode = true)
-        settings.recordUsage(result.inputTokens, result.outputTokens)
+        settings.recordUsage(config.model, result.inputTokens, result.outputTokens)
 
         val parsed = parse(result.text)
         val outcomes = parsed.actions.map { executor.execute(it, source, today) }
@@ -142,7 +142,7 @@ class AiAssistant(
             listOf(ChatTurn(Role.USER, ocrText.take(6000))),
             jsonMode = true,
         )
-        settings.recordUsage(result.inputTokens, result.outputTokens)
+        settings.recordUsage(config.model, result.inputTokens, result.outputTokens)
 
         val fallback = ReceiptParser.parse(ocrText, today)
         val json = extractJsonObject(result.text) ?: return fallback
@@ -164,6 +164,27 @@ class AiAssistant(
             rawText = ocrText,
             parsedBy = "ai",
         )
+    }
+
+    /** One practical sentence for the periodic check-in notification. Figures come from the app. */
+    suspend fun checkinTip(snap: MonthSnapshot): String {
+        val config = currentConfig() ?: throw LlmException("No AI provider configured")
+        val cap = settings.ai.value.monthlyTokenCap
+        if (cap > 0 && settings.usage.value.totalTokens >= cap) throw LlmException("Monthly token cap reached")
+        val categories = repo.observeCategoryTotalsThisMonth(snap.month)
+        val system = buildString {
+            appendLine("You write one short, practical sentence (max 25 words) for a budgeting app's check-in notification.")
+            appendLine("Plain text, no numbers you were not given, no emojis, no greeting, no markdown.")
+            appendLine("Month ${Dates.formatMonth(snap.month)}: budget ${Money.format(snap.budgetCents)}, spent ${Money.format(snap.spentCents)}, " +
+                "remaining ${Money.format(snap.remainingCents)}, ${snap.daysLeft} days left, safe per day ${Money.format(snap.safeTodayCents)}, " +
+                "projected month-end spend ${Money.format(snap.projectedSpendCents)}.")
+            if (categories.isNotEmpty()) {
+                append("Top categories: " + categories.joinToString(", ") { "${it.first} ${Money.format(it.second)}" })
+            }
+        }
+        val result = LlmProviders.create(config).complete(system, listOf(ChatTurn(Role.USER, "Tip?")), jsonMode = false)
+        settings.recordUsage(config.model, result.inputTokens, result.outputTokens)
+        return result.text.trim().lines().firstOrNull().orEmpty().take(160)
     }
 
     private data class Parsed(val reply: String, val actions: List<AssistantAction>)

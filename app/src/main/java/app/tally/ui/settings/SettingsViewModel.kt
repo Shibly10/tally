@@ -9,10 +9,12 @@ import app.tally.ai.ModelCatalog
 import app.tally.ai.ProviderConfig
 import app.tally.ai.ProviderKind
 import app.tally.ai.Role
+import app.tally.ai.TokenPrice
 import app.tally.data.model.MonthlyPlanEntity
 import app.tally.data.model.PlanMode
 import app.tally.data.repo.AiSettings
 import app.tally.data.repo.LedgerRepository
+import app.tally.data.repo.NotificationSettings
 import app.tally.data.repo.SecretStore
 import app.tally.data.repo.SettingsStore
 import app.tally.data.repo.UsageSnapshot
@@ -61,6 +63,8 @@ data class AiUiState(
     val allModels: List<String> = emptyList(),
     val loadingModels: Boolean = false,
     val modelsError: String? = null,
+    /** Price per million tokens for the current model (override or built-in table). */
+    val price: TokenPrice = TokenPrice(0.0, 0.0),
 )
 
 private data class ModelList(
@@ -109,8 +113,22 @@ class SettingsViewModel(
             allModels = models.all,
             loadingModels = models.loading,
             modelsError = models.error,
+            price = kind?.let { settings.priceFor(ai.modelFor(it)) } ?: TokenPrice(0.0, 0.0),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AiUiState())
+
+    // ---- Notifications ----
+    val notifications: StateFlow<NotificationSettings> = settings.notifications
+
+    fun setSubscriptionReminders(enabled: Boolean) = settings.setSubscriptionReminders(enabled)
+    fun setBudgetCheckins(enabled: Boolean) = settings.setBudgetCheckins(enabled)
+    fun setCheckinEveryDays(days: Int) = settings.setCheckinEveryDays(days)
+
+    fun setPrice(model: String, inputText: String, outputText: String) {
+        val input = inputText.toDoubleOrNull() ?: return
+        val output = outputText.toDoubleOrNull() ?: return
+        settings.setPrice(model, input.coerceAtLeast(0.0), output.coerceAtLeast(0.0))
+    }
 
     init {
         // A saved key means we can fill the model dropdown straight away.
@@ -275,7 +293,7 @@ class SettingsViewModel(
             }
             testState.value = false to result.fold(
                 onSuccess = {
-                    settings.recordUsage(it.inputTokens, it.outputTokens)
+                    settings.recordUsage(config.model, it.inputTokens, it.outputTokens)
                     "Connected. ${config.model} replied “${it.text.trim().take(40)}”."
                 },
                 onFailure = { e -> (e as? LlmException)?.message ?: "Failed: ${e.message}" },

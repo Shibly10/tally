@@ -1,7 +1,9 @@
 package app.tally.data.repo
 
 import android.content.Context
+import app.tally.ai.ModelPricing
 import app.tally.ai.ProviderKind
+import app.tally.ai.TokenPrice
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.time.YearMonth
@@ -18,14 +20,32 @@ data class AiSettings(
     fun baseUrlFor(kind: ProviderKind) = baseUrls[kind] ?: kind.defaultBaseUrl
 }
 
+data class ModelUsage(val model: String, val inputTokens: Long, val outputTokens: Long, val price: TokenPrice) {
+    val costCents: Long? get() = if (price.isKnown) price.costCents(inputTokens, outputTokens) else null
+}
+
 data class UsageSnapshot(
     val monthKey: String,
     val calls: Int = 0,
     val inputTokens: Long = 0,
     val outputTokens: Long = 0,
+    val perModel: List<ModelUsage> = emptyList(),
 ) {
     val totalTokens get() = inputTokens + outputTokens
+
+    /** Sum of what can be priced. Null when nothing has been used yet. */
+    val estimatedCostCents: Long? get() = perModel.mapNotNull { it.costCents }.takeIf { it.isNotEmpty() }?.sum()
+
+    /** True when some tokens were used on a model with no price set, so the estimate is low. */
+    val costIsPartial: Boolean get() = perModel.any { it.costCents == null && (it.inputTokens + it.outputTokens) > 0 }
 }
+
+data class NotificationSettings(
+    val subscriptionReminders: Boolean = true,
+    val budgetCheckins: Boolean = true,
+    /** Days between budget check-ins. */
+    val checkinEveryDays: Int = 3,
+)
 
 /**
  * Small, non-secret preferences. Lives in "tally_settings.xml" so the backup rules can
@@ -43,10 +63,53 @@ class SettingsStore(context: Context) {
     private val _usage = MutableStateFlow(readUsage())
     val usage: StateFlow<UsageSnapshot> = _usage
 
+    private val _notifications = MutableStateFlow(readNotifications())
+    val notifications: StateFlow<NotificationSettings> = _notifications
+
     fun setBiometricLock(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_BIOMETRIC, enabled).apply()
         _biometricLock.value = enabled
     }
+
+    // ---- Notifications ----
+
+    fun setSubscriptionReminders(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_NOTIFY_SUBS, enabled).apply()
+        _notifications.value = readNotifications()
+    }
+
+    fun setBudgetCheckins(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_NOTIFY_CHECKINS, enabled).apply()
+        _notifications.value = readNotifications()
+    }
+
+    fun setCheckinEveryDays(days: Int) {
+        prefs.edit().putInt(KEY_CHECKIN_DAYS, days.coerceIn(1, 14)).apply()
+        _notifications.value = readNotifications()
+    }
+
+    /** Epoch day of the last budget check-in, or -1. */
+    var lastCheckinEpochDay: Long
+        get() = prefs.getLong(KEY_LAST_CHECKIN, -1)
+        set(value) = prefs.edit().putLong(KEY_LAST_CHECKIN, value).apply()
+
+    /**
+     * Returns true the first time a key is seen, false afterwards. Used so a reminder for a
+     * given due date fires once even though the worker runs several times a day.
+     */
+    fun markNotifiedOnce(key: String): Boolean {
+        val seen = prefs.getStringSet(KEY_NOTIFIED, emptySet()).orEmpty()
+        if (key in seen) return false
+        val updated = (seen + key).let { if (it.size > 300) it.drop(it.size - 300).toSet() else it }
+        prefs.edit().putStringSet(KEY_NOTIFIED, updated).apply()
+        return true
+    }
+
+    private fun readNotifications() = NotificationSettings(
+        subscriptionReminders = prefs.getBoolean(KEY_NOTIFY_SUBS, true),
+        budgetCheckins = prefs.getBoolean(KEY_NOTIFY_CHECKINS, true),
+        checkinEveryDays = prefs.getInt(KEY_CHECKIN_DAYS, 3),
+    )
 
     fun setAiProvider(kind: ProviderKind?) {
         prefs.edit().putString(KEY_AI_PROVIDER, kind?.name ?: "").apply()
@@ -68,19 +131,40 @@ class SettingsStore(context: Context) {
         _ai.value = readAi()
     }
 
-    /** Adds one call's token counts to this month's running total. */
-    fun recordUsage(inputTokens: Int, outputTokens: Int) {
+    /** Adds one call's token counts to this month's running total, overall and per model. */
+    fun recordUsage(model: String, inputTokens: Int, outputTokens: Int) {
         val month = YearMonth.now().toString()
         val current = readUsage(month)
+        val models = prefs.getStringSet("usage_${month}_models", emptySet()).orEmpty() + model
         prefs.edit()
             .putInt("usage_${month}_calls", current.calls + 1)
             .putLong("usage_${month}_in", current.inputTokens + inputTokens)
             .putLong("usage_${month}_out", current.outputTokens + outputTokens)
+            .putStringSet("usage_${month}_models", models)
+            .putLong("usage_${month}_m_${model}_in", prefs.getLong("usage_${month}_m_${model}_in", 0) + inputTokens)
+            .putLong("usage_${month}_m_${model}_out", prefs.getLong("usage_${month}_m_${model}_out", 0) + outputTokens)
             .apply()
         _usage.value = readUsage(month)
     }
 
     fun refreshUsage() { _usage.value = readUsage() }
+
+    /** Price per million tokens for a model: the user's override, else the built-in table. */
+    fun priceFor(model: String): TokenPrice {
+        val input = prefs.getFloat("ai_price_in_$model", -1f)
+        val output = prefs.getFloat("ai_price_out_$model", -1f)
+        return if (input >= 0 && output >= 0) TokenPrice(input.toDouble(), output.toDouble())
+        else ModelPricing.defaultFor(model)
+    }
+
+    fun setPrice(model: String, inputPerMillion: Double, outputPerMillion: Double) {
+        prefs.edit()
+            .putFloat("ai_price_in_$model", inputPerMillion.toFloat())
+            .putFloat("ai_price_out_$model", outputPerMillion.toFloat())
+            .apply()
+        _ai.value = readAi()
+        _usage.value = readUsage()
+    }
 
     private fun readAi(): AiSettings {
         val provider = prefs.getString(KEY_AI_PROVIDER, "")?.takeIf { it.isNotBlank() }
@@ -94,17 +178,33 @@ class SettingsStore(context: Context) {
         return AiSettings(provider, models, baseUrls, prefs.getLong(KEY_TOKEN_CAP, 0))
     }
 
-    private fun readUsage(month: String = YearMonth.now().toString()) = UsageSnapshot(
-        monthKey = month,
-        calls = prefs.getInt("usage_${month}_calls", 0),
-        inputTokens = prefs.getLong("usage_${month}_in", 0),
-        outputTokens = prefs.getLong("usage_${month}_out", 0),
-    )
+    private fun readUsage(month: String = YearMonth.now().toString()): UsageSnapshot {
+        val models = prefs.getStringSet("usage_${month}_models", emptySet()).orEmpty()
+        return UsageSnapshot(
+            monthKey = month,
+            calls = prefs.getInt("usage_${month}_calls", 0),
+            inputTokens = prefs.getLong("usage_${month}_in", 0),
+            outputTokens = prefs.getLong("usage_${month}_out", 0),
+            perModel = models.map { model ->
+                ModelUsage(
+                    model = model,
+                    inputTokens = prefs.getLong("usage_${month}_m_${model}_in", 0),
+                    outputTokens = prefs.getLong("usage_${month}_m_${model}_out", 0),
+                    price = priceFor(model),
+                )
+            }.sortedByDescending { it.inputTokens + it.outputTokens },
+        )
+    }
 
     companion object {
         const val FILE = "tally_settings"
         private const val KEY_BIOMETRIC = "biometric_lock"
         private const val KEY_AI_PROVIDER = "ai_provider"
         private const val KEY_TOKEN_CAP = "ai_monthly_token_cap"
+        private const val KEY_NOTIFY_SUBS = "notify_subscriptions"
+        private const val KEY_NOTIFY_CHECKINS = "notify_checkins"
+        private const val KEY_CHECKIN_DAYS = "checkin_every_days"
+        private const val KEY_LAST_CHECKIN = "last_checkin_epoch_day"
+        private const val KEY_NOTIFIED = "notified_keys"
     }
 }

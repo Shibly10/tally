@@ -50,6 +50,7 @@ fun SettingsScreen(
     val form by vm.form.collectAsStateWithLifecycle()
     val biometricLock by vm.biometricLock.collectAsStateWithLifecycle()
     val ai by vm.ai.collectAsStateWithLifecycle()
+    val notifications by vm.notifications.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
@@ -166,6 +167,8 @@ fun SettingsScreen(
             }
 
             AiSettingsCard(state = ai, vm = vm)
+
+            NotificationsCard(state = notifications, vm = vm)
 
             SettingsCard(title = "About") {
                 Text("Tally ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleSmall)

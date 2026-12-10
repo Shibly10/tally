@@ -45,11 +45,13 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             if (hasReleaseKey) signingConfig = signingConfigs.getByName("release")
+            resValue("string", "app_name", "Tally")
         }
         debug {
-            // Separate package so a debug install never touches release data or its backup.
+            // Separate package and label so a debug install never touches release data or its backup.
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
+            resValue("string", "app_name", "Tally (debug)")
         }
     }
 
@@ -101,4 +103,5 @@ dependencies {
     implementation(libs.androidx.biometric)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.mlkit.text.recognition)
+    implementation(libs.androidx.work.runtime.ktx)
 }

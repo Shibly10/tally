@@ -43,6 +43,7 @@ import app.tally.ui.components.TypingDots
 fun ChatScreen(vm: ChatViewModel = viewModel(factory = LocalViewModelFactory.current)) {
     val messages by vm.messages.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
+    val statusChip by vm.statusChip.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
     var confirmClear by remember { mutableStateOf(false) }
 
@@ -68,7 +69,7 @@ fun ChatScreen(vm: ChatViewModel = viewModel(factory = LocalViewModelFactory.cur
             Text("Chat", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
             AssistChip(
                 onClick = {},
-                label = { Text(if (vm.isAiConfigured) "AI on" else "Offline") },
+                label = { Text(statusChip) },
                 enabled = false,
             )
             IconButton(onClick = { confirmClear = true }) {

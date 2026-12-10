@@ -1,0 +1,120 @@
+package app.tally.notify
+
+import android.content.Context
+import app.tally.data.repo.LedgerRepository
+import app.tally.data.repo.SettingsStore
+import app.tally.domain.AiAssistant
+import app.tally.domain.Dates
+import app.tally.domain.Money
+import app.tally.domain.MonthSnapshot
+import kotlinx.coroutines.flow.first
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.YearMonth
+import java.time.temporal.ChronoUnit
+
+/**
+ * Decides what, if anything, to tell the user right now. Runs from the periodic worker.
+ * Everything it says is computed locally; the AI only adds an optional one-line tip.
+ */
+class ReminderEngine(
+    private val context: Context,
+    private val repo: LedgerRepository,
+    private val settings: SettingsStore,
+    private val ai: AiAssistant,
+) {
+    suspend fun run(today: LocalDate = LocalDate.now(), hour: Int = LocalTime.now().hour) {
+        // Post any charges that came due, so reminders and check-ins see fresh numbers.
+        runCatching { repo.processDueSubscriptions(today) }
+
+        val prefs = settings.notifications.value
+        if (prefs.subscriptionReminders) remindSubscriptions(today)
+        if (prefs.budgetCheckins && hour in QUIET_START..QUIET_END) checkIn(today, prefs.checkinEveryDays)
+    }
+
+    private suspend fun remindSubscriptions(today: LocalDate) {
+        val subs = repo.observeSubscriptions().first()
+        for (sub in subs) {
+            val due = LocalDate.ofEpochDay(sub.nextDueEpochDay)
+            val daysUntil = ChronoUnit.DAYS.between(today, due)
+            if (daysUntil in 0..sub.remindDaysBefore.toLong() &&
+                settings.markNotifiedOnce("sub-${sub.id}-${sub.nextDueEpochDay}")
+            ) {
+                val whenText = when (daysUntil) {
+                    0L -> "charges today"
+                    1L -> "charges tomorrow"
+                    else -> "charges in $daysUntil days"
+                }
+                Notifications.post(
+                    context,
+                    Notifications.CHANNEL_REMINDERS,
+                    id = REMINDER_ID_BASE + (sub.id % 10_000).toInt(),
+                    title = "${sub.name} ${Money.format(sub.amountCents)}",
+                    text = "$whenText (${sub.cycle.label.lowercase()}). Tap to review.",
+                )
+            }
+            val cancelBy = sub.cancelByEpochDay ?: continue
+            val daysToDecide = ChronoUnit.DAYS.between(today, LocalDate.ofEpochDay(cancelBy))
+            if (daysToDecide in 0..1 && settings.markNotifiedOnce("cancel-${sub.id}-$cancelBy")) {
+                Notifications.post(
+                    context,
+                    Notifications.CHANNEL_REMINDERS,
+                    id = CANCEL_ID_BASE + (sub.id % 10_000).toInt(),
+                    title = "Decide on ${sub.name}",
+                    text = "You set ${Dates.formatShort(LocalDate.ofEpochDay(cancelBy))} as the day to keep it or cancel. " +
+                        "Next charge ${Money.format(sub.amountCents)} on ${Dates.formatShort(due)}.",
+                )
+            }
+        }
+    }
+
+    private suspend fun checkIn(today: LocalDate, everyDays: Int) {
+        val last = settings.lastCheckinEpochDay
+        if (last >= 0 && today.toEpochDay() - last < everyDays) return
+        val snap = repo.snapshot(YearMonth.from(today), today)
+        if (!snap.isConfigured) return
+
+        val body = buildString {
+            append(localCheckin(snap))
+            if (ai.isConfigured) {
+                runCatching { ai.checkinTip(snap) }.getOrNull()?.takeIf { it.isNotBlank() }?.let {
+                    append(" ")
+                    append(it.trim())
+                }
+            }
+        }
+        Notifications.post(
+            context,
+            Notifications.CHANNEL_INSIGHTS,
+            id = CHECKIN_ID,
+            title = "${Dates.monthName(snap.month)} check-in",
+            text = body,
+        )
+        settings.lastCheckinEpochDay = today.toEpochDay()
+    }
+
+    /** Deterministic one- or two-sentence summary of where the month stands. */
+    private fun localCheckin(snap: MonthSnapshot): String {
+        val month = Dates.monthName(snap.month)
+        val days = "${snap.daysLeft} ${if (snap.daysLeft == 1) "day" else "days"} left"
+        return when {
+            snap.remainingCents < 0 ->
+                "You're ${Money.format(-snap.remainingCents)} over the $month budget with $days."
+            snap.projectedSpendCents > snap.budgetCents * 105 / 100 ->
+                "${Money.format(snap.spentCents)} of ${Money.format(snap.budgetCents)} spent, $days. At this pace " +
+                    "you'd finish ${Money.format(snap.projectedSpendCents - snap.budgetCents)} over. " +
+                    "${Money.format(snap.safeTodayCents)} a day keeps you on plan."
+            else ->
+                "${Money.format(snap.spentCents)} of ${Money.format(snap.budgetCents)} spent, $days. On track: " +
+                    "${Money.format(snap.safeTodayCents)} a day is safe."
+        }
+    }
+
+    companion object {
+        private const val QUIET_START = 9
+        private const val QUIET_END = 21
+        private const val REMINDER_ID_BASE = 10_000
+        private const val CANCEL_ID_BASE = 20_000
+        private const val CHECKIN_ID = 30_000
+    }
+}

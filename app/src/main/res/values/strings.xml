@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Tally</string>
+    <!-- app_name is set per build type in app/build.gradle.kts -->
+    <string name="widget_description">Today\'s safe-to-spend amount from Tally.</string>
+    <string name="widget_label">SAFE TO SPEND TODAY</string>
 </resources>

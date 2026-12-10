@@ -24,7 +24,9 @@ import app.tally.ui.lock.LockGate
 import app.tally.ui.lock.LockScreen
 import app.tally.ui.navigation.TallyNavHost
 import app.tally.ui.theme.TallyTheme
+import app.tally.widget.WidgetUpdater
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 
 /**
  * FragmentActivity rather than ComponentActivity because BiometricPrompt needs the
@@ -70,6 +72,8 @@ class MainActivity : FragmentActivity() {
         // Re-lock when the app leaves the foreground, unless it sent the user away itself
         // (camera, gallery) and is waiting for them to come back.
         if (container.settings.biometricLock.value && !LockGate.isBypassing) locked.value = true
+        // Whatever was just logged should show on the home screen right away.
+        (application as TallyApp).appScope.launch { runCatching { WidgetUpdater.updateAll(applicationContext) } }
     }
 
     private fun showBiometricPrompt() {

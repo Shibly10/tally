@@ -7,8 +7,10 @@ import app.tally.ai.Role
 import app.tally.data.model.ChatMessageEntity
 import app.tally.data.model.TxSource
 import app.tally.data.repo.LedgerRepository
+import app.tally.data.repo.SettingsStore
 import app.tally.domain.Assistant
 import app.tally.domain.AssistantReply
+import app.tally.domain.Money
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -29,6 +31,7 @@ data class ChatMessage(
 class ChatViewModel(
     private val assistant: Assistant,
     private val repo: LedgerRepository,
+    private val settings: SettingsStore,
 ) : ViewModel() {
 
     val messages: StateFlow<List<ChatMessage>> = repo.observeChat()
@@ -42,6 +45,17 @@ class ChatViewModel(
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
 
     val isAiConfigured: Boolean get() = assistant.isAiConfigured
+
+    /** Header chip text: "Offline", "AI on", or "AI · $0.03" once a priced call has happened. */
+    val statusChip: StateFlow<String> = settings.usage
+        .map { usage ->
+            when {
+                !assistant.isAiConfigured -> "Offline"
+                usage.estimatedCostCents != null -> "AI · ${Money.format(usage.estimatedCostCents!!)}"
+                else -> "AI on"
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), if (assistant.isAiConfigured) "AI on" else "Offline")
 
     fun send(text: String) {
         val line = text.trim()
