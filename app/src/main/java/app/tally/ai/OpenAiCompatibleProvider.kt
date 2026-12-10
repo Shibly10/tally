@@ -42,4 +42,15 @@ class OpenAiCompatibleProvider(private val config: ProviderConfig) : LlmProvider
             outputTokens = usage?.optInt("completion_tokens") ?: 0,
         )
     }
+
+    /** GET /models. Most compatible servers implement it; the ids come back unfiltered. */
+    override suspend fun listModels(): List<String> {
+        val response = HttpJson.get(
+            "${config.baseUrl}/models",
+            mapOf("Authorization" to "Bearer ${config.apiKey}"),
+        )
+        val data = response.optJSONArray("data") ?: JSONArray()
+        val ids = (0 until data.length()).map { data.getJSONObject(it).optString("id") }.filter { it.isNotBlank() }
+        return sortModelIds(ids)
+    }
 }

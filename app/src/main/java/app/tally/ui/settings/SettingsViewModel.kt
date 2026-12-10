@@ -54,6 +54,16 @@ data class AiUiState(
     val usage: UsageSnapshot = UsageSnapshot(YearMonth.now().toString()),
     val testResult: String? = null,
     val testing: Boolean = false,
+    /** Live model ids from the provider, empty until fetched. */
+    val models: List<String> = emptyList(),
+    val loadingModels: Boolean = false,
+    val modelsError: String? = null,
+)
+
+private data class ModelList(
+    val loading: Boolean = false,
+    val ids: List<String> = emptyList(),
+    val error: String? = null,
 )
 
 sealed interface SettingsEvent {
@@ -79,8 +89,11 @@ class SettingsViewModel(
     // ---- AI ----
     private val keyPresence = MutableStateFlow(0) // bumped whenever a key is saved or removed
     private val testState = MutableStateFlow<Pair<Boolean, String?>>(false to null)
+    private val modelList = MutableStateFlow(ModelList())
 
-    val ai: StateFlow<AiUiState> = combine(settings.ai, settings.usage, keyPresence, testState) { ai, usage, _, test ->
+    val ai: StateFlow<AiUiState> = combine(
+        settings.ai, settings.usage, keyPresence, testState, modelList,
+    ) { ai, usage, _, test, models ->
         val kind = ai.provider
         AiUiState(
             settings = ai,
@@ -88,10 +101,17 @@ class SettingsViewModel(
             usage = usage,
             testing = test.first,
             testResult = test.second,
+            models = models.ids,
+            loadingModels = models.loading,
+            modelsError = models.error,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AiUiState())
 
     init {
+        // A saved key means we can fill the model dropdown straight away.
+        if (settings.ai.value.provider?.let { secrets.has(SecretStore.apiKeyName(it.name)) } == true) {
+            refreshModels()
+        }
         viewModelScope.launch {
             val plan = repo.getPlan(month)
             _form.value = if (plan == null) PlanForm(loaded = true) else PlanForm(
@@ -165,6 +185,47 @@ class SettingsViewModel(
     fun setProvider(kind: ProviderKind?) {
         settings.setAiProvider(kind)
         testState.value = false to null
+        modelList.value = ModelList()
+        if (kind != null && secrets.has(SecretStore.apiKeyName(kind.name))) refreshModels()
+    }
+
+    /** Fetches the provider's live model list and, if the stored model is not in it, picks one. */
+    fun refreshModels() {
+        val config = currentConfig() ?: run {
+            modelList.value = ModelList(error = "Save a key to load the model list.")
+            return
+        }
+        modelList.value = ModelList(loading = true)
+        viewModelScope.launch {
+            val result = runCatching { LlmProviders.create(config).listModels() }
+            modelList.value = result.fold(
+                onSuccess = { ids ->
+                    if (ids.isNotEmpty() && config.model !in ids) {
+                        settings.setAiModel(config.kind, pickDefault(config.kind, ids))
+                    }
+                    ModelList(ids = ids, error = if (ids.isEmpty()) "The provider returned no models." else null)
+                },
+                onFailure = { e -> ModelList(error = (e as? LlmException)?.message ?: "Failed: ${e.message}") },
+            )
+        }
+    }
+
+    /** Prefer a cheap, fast model when the saved one is gone: flash / haiku / mini, else the first. */
+    private fun pickDefault(kind: ProviderKind, ids: List<String>): String {
+        val preferred = when (kind) {
+            ProviderKind.GEMINI -> listOf("flash")
+            ProviderKind.ANTHROPIC -> listOf("opus-5-5", "opus")
+            ProviderKind.OPENAI_COMPATIBLE -> listOf("mini", "gpt")
+        }
+        return preferred.firstNotNullOfOrNull { needle -> ids.firstOrNull { needle in it && "preview" !in it } }
+            ?: ids.first()
+    }
+
+    private fun currentConfig(): ProviderConfig? {
+        val ai = settings.ai.value
+        val kind = ai.provider ?: return null
+        val key = secrets.get(SecretStore.apiKeyName(kind.name)) ?: return null
+        return ProviderConfig(kind, ai.modelFor(kind), ai.baseUrlFor(kind), key)
     }
 
     fun setModel(kind: ProviderKind, model: String) = settings.setAiModel(kind, model)
@@ -177,24 +238,23 @@ class SettingsViewModel(
         keyPresence.update { it + 1 }
         testState.value = false to null
         viewModelScope.launch { _events.emit(SettingsEvent.Toast("Key saved to the Android Keystore")) }
+        refreshModels()
     }
 
     fun removeKey(kind: ProviderKind) {
         secrets.remove(SecretStore.apiKeyName(kind.name))
         keyPresence.update { it + 1 }
         testState.value = false to null
+        modelList.value = ModelList()
     }
 
     fun testConnection() {
-        val ai = settings.ai.value
-        val kind = ai.provider ?: return
-        val key = secrets.get(SecretStore.apiKeyName(kind.name)) ?: run {
+        val config = currentConfig() ?: run {
             testState.value = false to "Save a key first."
             return
         }
         testState.value = true to null
         viewModelScope.launch {
-            val config = ProviderConfig(kind, ai.modelFor(kind), ai.baseUrlFor(kind), key)
             val result = runCatching {
                 LlmProviders.create(config).complete(
                     system = "Reply with the single word OK.",

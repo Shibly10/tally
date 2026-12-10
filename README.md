@@ -73,13 +73,18 @@ lost key means a future build cannot update the installed app.
 
 ## AI assistant (bring your own key)
 
-Settings → AI assistant. Pick a provider, paste a key, tap **Test connection**.
+Settings → AI assistant. Pick a provider, paste a key, choose a model from the dropdown,
+tap **Test connection**.
 
-| Provider | Default model | Notes |
-|---|---|---|
-| Gemini | `gemini-2.5-flash` | Key from Google AI Studio. The free tier is enough for one person. |
-| Anthropic | `claude-opus-5-5` | Key from the Anthropic Console. `claude-haiku-5-5` is the budget option. Server-side fallback is enabled on models that support it. |
-| OpenAI-compatible | `gpt-4o-mini` | Any `chat/completions` endpoint over HTTPS: OpenAI, OpenRouter, Groq, Mistral, a tunnelled Ollama. Set the endpoint field. |
+Model names change too often to ship in an app, so the dropdown is filled from the
+provider's own models endpoint using your key. If the saved model is no longer listed, the
+app picks a sensible one (a flash / opus / mini model). You can still type any id.
+
+| Provider | Notes |
+|---|---|
+| Gemini | Key from Google AI Studio. The free tier is enough for one person. |
+| Anthropic | Key from the Anthropic Console. Server-side fallback is enabled on models that support it. |
+| OpenAI-compatible | Any `chat/completions` endpoint over HTTPS: OpenAI, OpenRouter, Groq, Mistral, a tunnelled Ollama. Set the endpoint field. |
 
 How a message is handled:
 

@@ -13,9 +13,9 @@ enum class ProviderKind(
 ) {
     GEMINI(
         label = "Gemini",
-        defaultModel = "gemini-2.5-flash",
+        defaultModel = "gemini-3.8-flash",
         defaultBaseUrl = "https://generativelanguage.googleapis.com/v1beta",
-        keyHint = "Key from Google AI Studio",
+        keyHint = "Key from Google AI Studio. Save it, then pick a model from the live list.",
     ),
     ANTHROPIC(
         label = "Anthropic",
@@ -53,6 +53,24 @@ interface LlmProvider {
      * switch for that; the caller still parses defensively.
      */
     suspend fun complete(system: String, turns: List<ChatTurn>, jsonMode: Boolean): LlmResult
+
+    /**
+     * Model ids the key can use, newest-looking first. Names change too often to hardcode,
+     * so the settings screen fills its dropdown from this.
+     */
+    suspend fun listModels(): List<String>
+}
+
+/** Sorts version-like ids so "3.8" lands above "3.1" and "2.5", then alphabetically. */
+internal fun sortModelIds(ids: Collection<String>): List<String> {
+    val version = Regex("""(\d+)(?:\.(\d+))?""")
+    return ids.distinct().sortedWith(
+        compareByDescending<String> { id ->
+            version.find(id)?.let { m ->
+                m.groupValues[1].toInt() * 100 + (m.groupValues[2].toIntOrNull() ?: 0)
+            } ?: -1
+        }.thenBy { it },
+    )
 }
 
 object LlmProviders {

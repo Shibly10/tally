@@ -48,4 +48,25 @@ class GeminiProvider(private val config: ProviderConfig) : LlmProvider {
             outputTokens = usage?.optInt("candidatesTokenCount") ?: 0,
         )
     }
+
+    /** GET /models, keeping only models that can generateContent. Follows pagination. */
+    override suspend fun listModels(): List<String> {
+        val ids = mutableListOf<String>()
+        var pageToken: String? = null
+        var pages = 0
+        do {
+            val url = "${config.baseUrl}/models?pageSize=100" + (pageToken?.let { "&pageToken=$it" } ?: "")
+            val response = HttpJson.get(url, mapOf("x-goog-api-key" to config.apiKey))
+            val models = response.optJSONArray("models") ?: JSONArray()
+            for (i in 0 until models.length()) {
+                val model = models.getJSONObject(i)
+                val methods = model.optJSONArray("supportedGenerationMethods") ?: JSONArray()
+                val canGenerate = (0 until methods.length()).any { methods.optString(it) == "generateContent" }
+                if (canGenerate) ids += model.optString("name").removePrefix("models/")
+            }
+            pageToken = response.optString("nextPageToken").takeIf { it.isNotBlank() }
+            pages++
+        } while (pageToken != null && pages < 5)
+        return sortModelIds(ids.filter { it.startsWith("gemini") })
+    }
 }

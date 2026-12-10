@@ -56,6 +56,17 @@ class AnthropicProvider(private val config: ProviderConfig) : LlmProvider {
         )
     }
 
+    /** GET /models, newest first as the API returns them. */
+    override suspend fun listModels(): List<String> {
+        val response = HttpJson.get(
+            "${config.baseUrl}/models?limit=100",
+            mapOf("x-api-key" to config.apiKey, "anthropic-version" to "2026-10-21"),
+        )
+        val data = response.optJSONArray("data") ?: JSONArray()
+        val ids = (0 until data.length()).map { data.getJSONObject(it).optString("id") }.filter { it.isNotBlank() }
+        return sortModelIds(ids)
+    }
+
     private fun supportsFallback(model: String): Boolean =
         Regex("""^claude-(fable|mythos|opus-5|sonnet-5)""").containsMatchIn(model)
 }
