@@ -25,13 +25,14 @@ class LocalAssistant(private val executor: ActionExecutor) {
         return AssistantReply(outcome.text, outcome.undoTransactionId)
     }
 
-    /** "done dentist" completes a note; anything else with words becomes a new note. */
+    /** "done dentist" completes a note; a question gets a summary; anything else becomes a note. */
     private fun noteAction(raw: String, today: LocalDate): AssistantAction? {
         val trimmed = raw.trim()
         donePrefix.find(trimmed)?.let { m ->
             val query = trimmed.removeRange(m.range).trim()
             if (query.isNotBlank()) return AssistantAction.CompleteNote(query)
         }
+        if (question.containsMatchIn(trimmed)) return AssistantAction.Summary
         val parsed = NaturalDate.parse(trimmed, today)
         if (parsed.title.count { it.isLetter() } < 2) return null
         // "pay plumber 120 on friday": a bare number on a note is its planned amount, as long
@@ -51,6 +52,10 @@ class LocalAssistant(private val executor: ActionExecutor) {
     }
 
     private val donePrefix = Regex("""^(done|did|finished|completed|complete|finish|tick|check off)\b[:\s]*""", RegexOption.IGNORE_CASE)
+    private val question = Regex(
+        """(^(what|what's|whats|how|how's|hows|where|which|am i|do i|is my|are my|show me|tell me|status|summary|overview|budget\?|plan\?)\b.*)|(\?\s*$)""",
+        RegexOption.IGNORE_CASE,
+    )
     private val dollar = Regex("""\$\s?(\d{1,6}(?:\.\d{1,2})?)""")
     private val bareAmount = Regex("""(?<![\w.:])(\d{1,6}(?:\.\d{1,2})?)(?:\s?(?:usd|dollars?|bucks))?(?![\w.:%])""")
 

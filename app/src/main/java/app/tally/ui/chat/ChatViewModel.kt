@@ -25,6 +25,7 @@ data class ChatMessage(
     val text: String,
     val undoTransactionId: Long? = null,
     val undone: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis(),
 )
 
 /** The persisted conversation. The AI sees only the last few turns as context. */
@@ -37,7 +38,7 @@ class ChatViewModel(
     val messages: StateFlow<List<ChatMessage>> = repo.observeChat()
         .map { list ->
             if (list.isEmpty()) listOf(ChatMessage(WELCOME_ID, fromUser = false, text = welcomeText()))
-            else list.map { ChatMessage(it.id, it.fromUser, it.text, it.undoTransactionId, it.undone) }
+            else list.map { ChatMessage(it.id, it.fromUser, it.text, it.undoTransactionId, it.undone, it.createdAt) }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -56,6 +57,31 @@ class ChatViewModel(
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), if (assistant.isAiConfigured) "AI on" else "Offline")
+
+    /** Second header line: which brain is answering. */
+    val statusDetail: String
+        get() {
+            val ai = settings.ai.value
+            val kind = ai.provider
+            return if (assistant.isAiConfigured && kind != null) "${kind.label} · ${ai.modelFor(kind)}"
+            else "Offline parser · add a key in Settings for full understanding"
+        }
+
+    /** Starter lines, tuned to what the current brain can actually do. */
+    val suggestions: List<String>
+        get() = if (assistant.isAiConfigured) listOf(
+            "How am I doing this month?",
+            "coffee 4.50",
+            "Remind me to call the dentist tomorrow at 3pm",
+            "Can I afford a $90 jacket?",
+            "I paid the electricity bill, $120",
+        ) else listOf(
+            "How am I doing?",
+            "coffee 4.50",
+            "call dentist tomorrow 3pm",
+            "can I spend 80 on shoes?",
+            "got paid 2400",
+        )
 
     fun send(text: String) {
         val line = text.trim()

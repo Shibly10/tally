@@ -70,11 +70,22 @@ class ReminderEngine(
         }
     }
 
+    /** The periodic check-in on demand: ignores the interval and the quiet hours. Returns what it said, or null. */
+    suspend fun checkInNow(today: LocalDate = LocalDate.now()): String? {
+        val snap = repo.snapshot(YearMonth.from(today), today)
+        if (!snap.isConfigured) return null
+        return postCheckin(snap, today)
+    }
+
     private suspend fun checkIn(today: LocalDate, everyDays: Int) {
         val last = settings.lastCheckinEpochDay
         if (last >= 0 && today.toEpochDay() - last < everyDays) return
         val snap = repo.snapshot(YearMonth.from(today), today)
         if (!snap.isConfigured) return
+        postCheckin(snap, today)
+    }
+
+    private suspend fun postCheckin(snap: app.tally.domain.MonthSnapshot, today: LocalDate): String {
 
         val tip = if (ai.isConfigured) {
             runCatching { ai.checkinTip(snap) }.getOrNull()?.takeIf { it.isNotBlank() }?.trim()
@@ -92,6 +103,7 @@ class ReminderEngine(
             text = body,
         )
         settings.lastCheckinEpochDay = today.toEpochDay()
+        return body
     }
 
     /** Once a morning: how many notes are due today or overdue, and what charges land today. */

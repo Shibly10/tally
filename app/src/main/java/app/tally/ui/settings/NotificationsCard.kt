@@ -7,6 +7,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -98,6 +99,10 @@ fun NotificationsCard(state: NotificationSettings, vm: SettingsViewModel) {
                     ) { Text("$days days") }
                 }
             }
+            OutlinedButton(onClick = vm::sendCheckinNow, modifier = Modifier.fillMaxWidth()) {
+                Text("Send a check-in now")
+            }
+            Hint("Same message the periodic one would send, including the AI tip if a key is set. Useful to see what it looks like.")
         }
     }
 }

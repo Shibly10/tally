@@ -1,5 +1,6 @@
 package app.tally.ui.components
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,11 +18,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -29,26 +32,40 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 
-/** The pill-shaped text entry used by the Home quick-add and the Chat tab. */
+/**
+ * The pill-shaped text entry used by the Home quick-add and the Chat tab. Pass [value] and
+ * [onValueChange] to control the text from outside (suggestion chips); leave them null and
+ * it keeps its own state.
+ */
 @Composable
 fun MessageInputBar(
     placeholder: String,
     onSubmit: (String) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    value: String? = null,
+    onValueChange: ((String) -> Unit)? = null,
+    glow: Boolean = false,
 ) {
-    var text by rememberSaveable { mutableStateOf("") }
+    var internal by rememberSaveable { mutableStateOf("") }
+    val text = value ?: internal
+    val setText: (String) -> Unit = { onValueChange?.invoke(it) ?: run { internal = it } }
     val haptics = LocalHapticFeedback.current
     val submit = {
-        val value = text.trim()
-        if (value.isNotEmpty() && enabled) {
+        val line = text.trim()
+        if (line.isNotEmpty() && enabled) {
             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-            onSubmit(value)
-            text = ""
+            onSubmit(line)
+            setText("")
         }
     }
+    val borderBrush = if (glow) {
+        Brush.horizontalGradient(listOf(MaterialTheme.colorScheme.primary.copy(alpha = 0.55f), MaterialTheme.colorScheme.secondary.copy(alpha = 0.55f)))
+    } else {
+        SolidColor(Color.Transparent)
+    }
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().border(1.dp, borderBrush, CircleShape),
         shape = CircleShape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
@@ -58,12 +75,12 @@ fun MessageInputBar(
         ) {
             BasicTextField(
                 value = text,
-                onValueChange = { text = it },
+                onValueChange = setText,
                 modifier = Modifier.weight(1f),
                 enabled = enabled,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                singleLine = true,
+                maxLines = 4,
                 keyboardOptions = KeyboardOptions(
                     capitalization = KeyboardCapitalization.Sentences,
                     imeAction = ImeAction.Send,

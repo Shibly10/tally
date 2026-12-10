@@ -18,8 +18,7 @@ class DailyWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
 
     override suspend fun doWork(): Result {
         val container = (applicationContext as TallyApp).container
-        val engine = ReminderEngine(applicationContext, container.repository, container.settings, container.aiAssistant)
-        runCatching { engine.run() }
+        runCatching { container.reminders.run() }
         runCatching { WidgetUpdater.updateAll(applicationContext) }
         return Result.success()
     }

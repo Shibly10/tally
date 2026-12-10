@@ -34,6 +34,8 @@ sealed class AssistantAction {
         val pinned: Boolean = false,
     ) : AssistantAction()
     data class CompleteNote(val query: String) : AssistantAction()
+    /** "How am I doing?" with no provider configured: answer from the numbers. */
+    data object Summary : AssistantAction()
 }
 
 data class ActionOutcome(val text: String, val undoTransactionId: Long? = null)
@@ -50,6 +52,27 @@ class ActionExecutor(
     suspend fun execute(action: AssistantAction, source: TxSource, today: LocalDate = LocalDate.now()): ActionOutcome {
         val month = YearMonth.from(today)
         return when (action) {
+            AssistantAction.Summary -> {
+                val snap = repo.snapshot(month, today)
+                val due = repo.notesDueOnOrBefore(today.toEpochDay())
+                val overdue = due.count { it.dueEpochDay!! < today.toEpochDay() }
+                val text = buildString {
+                    append(snap.checkinSummary())
+                    if (snap.isConfigured && snap.upcomingCents + snap.earmarkedCents > 0) {
+                        append(" Still to come this month: ${Money.format(snap.upcomingCents + snap.earmarkedCents)}.")
+                    }
+                    if (due.isNotEmpty()) {
+                        append("\n\nNotes: ${due.size} due today")
+                        if (overdue > 0) append(", $overdue overdue")
+                        append(": " + due.take(4).joinToString(", ") { it.title })
+                        if (due.size > 4) append(", …")
+                        append(".")
+                    }
+                    append("\n\nAsk with an amount for a yes or no, like “can I spend 80 on shoes?”")
+                }
+                ActionOutcome(text)
+            }
+
             is AssistantAction.AddNote -> {
                 val category = action.amountCents?.let {
                     repo.getCategories().firstOrNull { c -> c.name.equals(hintFor(action.title), ignoreCase = true) && !c.forIncome }

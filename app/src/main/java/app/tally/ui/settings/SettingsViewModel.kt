@@ -22,6 +22,7 @@ import app.tally.data.repo.SettingsStore
 import app.tally.data.repo.UsageSnapshot
 import app.tally.domain.Dates
 import app.tally.domain.Money
+import app.tally.notify.ReminderEngine
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -88,7 +89,21 @@ class SettingsViewModel(
     private val settings: SettingsStore,
     private val secrets: SecretStore,
     private val exporter: CsvExporter,
+    private val reminders: ReminderEngine,
 ) : ViewModel() {
+
+    /** Fires the periodic budget check-in right now so it can be seen without waiting days. */
+    fun sendCheckinNow() {
+        viewModelScope.launch {
+            val body = runCatching { reminders.checkInNow() }.getOrNull()
+            _events.emit(
+                SettingsEvent.Toast(
+                    if (body == null) "Set a budget or savings goal first, then try again."
+                    else "Check-in sent. Pull down the shade; it sits under Silent.",
+                ),
+            )
+        }
+    }
 
     fun exportTransactions() = export("Transactions") { exporter.exportTransactions() }
     fun exportSubscriptions() = export("Subscriptions") { exporter.exportSubscriptions() }

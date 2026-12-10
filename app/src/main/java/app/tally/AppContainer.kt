@@ -13,6 +13,7 @@ import app.tally.domain.Assistant
 import app.tally.domain.LocalAssistant
 import app.tally.domain.NotesService
 import app.tally.domain.ReceiptService
+import app.tally.notify.ReminderEngine
 import app.tally.ui.UiEvents
 
 /** Hand-rolled dependency container: no DI framework, nothing to keep the APK light. */
@@ -30,6 +31,8 @@ class AppContainer(context: Context) {
     val localAssistant: LocalAssistant by lazy { LocalAssistant(executor) }
     val aiAssistant: AiAssistant by lazy { AiAssistant(repository, settings, secrets, executor) }
     val assistant: Assistant by lazy { Assistant(localAssistant, aiAssistant) }
+
+    val reminders: ReminderEngine by lazy { ReminderEngine(app, repository, settings, aiAssistant) }
 
     val receiptScanner: ReceiptScanner by lazy { ReceiptScanner(app) }
     val receipts: ReceiptService by lazy { ReceiptService(receiptScanner, aiAssistant, repository) }
