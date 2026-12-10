@@ -79,9 +79,17 @@ object QuickParser {
         "Subscriptions" to listOf("subscription", "membership", "renewal"),
     )
 
+    /** Words that mean the line is a note even though it contains a number. */
+    private val noteSignals = Regex(
+        """\b(remind|reminder|todo|to do|call|email|text|book|schedule|appointment|meeting|deadline|due|tomorrow|tonight|today at|next week|at \d{1,2}(:\d{2})?\s?(am|pm)|\d{1,2}(:\d{2})?\s?(am|pm))\b""",
+        RegexOption.IGNORE_CASE,
+    )
+
     fun parse(raw: String): QuickIntent {
         val text = raw.trim().replace(",", "")
         if (text.isEmpty()) return QuickIntent.Unknown
+        // "dentist at 3pm" has a number but is not money; leave it to the note parser.
+        if (noteSignals.containsMatchIn(text) && !text.contains('$')) return QuickIntent.Unknown
         val match = amountRegex.find(text) ?: return QuickIntent.Unknown
         val cents = Money.parse(match.groupValues[1]) ?: return QuickIntent.Unknown
         if (cents <= 0) return QuickIntent.Unknown

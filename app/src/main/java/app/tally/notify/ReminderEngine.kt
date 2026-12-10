@@ -6,7 +6,6 @@ import app.tally.data.repo.SettingsStore
 import app.tally.domain.AiAssistant
 import app.tally.domain.Dates
 import app.tally.domain.Money
-import app.tally.domain.MonthSnapshot
 import kotlinx.coroutines.flow.first
 import java.time.LocalDate
 import java.time.LocalTime
@@ -29,7 +28,10 @@ class ReminderEngine(
 
         val prefs = settings.notifications.value
         if (prefs.subscriptionReminders) remindSubscriptions(today)
+        if (prefs.morningSummary && hour in MORNING_START..MORNING_END) morningSummary(today)
         if (prefs.budgetCheckins && hour in QUIET_START..QUIET_END) checkIn(today, prefs.checkinEveryDays)
+        // Alarms can be lost to a reboot or a force-stop; make sure every reminder is set.
+        runCatching { NoteAlarms.rescheduleAll(context, repo) }
     }
 
     private suspend fun remindSubscriptions(today: LocalDate) {
@@ -74,14 +76,13 @@ class ReminderEngine(
         val snap = repo.snapshot(YearMonth.from(today), today)
         if (!snap.isConfigured) return
 
+        val tip = if (ai.isConfigured) {
+            runCatching { ai.checkinTip(snap) }.getOrNull()?.takeIf { it.isNotBlank() }?.trim()
+        } else null
+        if (tip != null) settings.saveCheckinTip(tip, today.toEpochDay())
         val body = buildString {
-            append(localCheckin(snap))
-            if (ai.isConfigured) {
-                runCatching { ai.checkinTip(snap) }.getOrNull()?.takeIf { it.isNotBlank() }?.let {
-                    append(" ")
-                    append(it.trim())
-                }
-            }
+            append(snap.checkinSummary())
+            if (tip != null) { append(" "); append(tip) }
         }
         Notifications.post(
             context,
@@ -93,26 +94,39 @@ class ReminderEngine(
         settings.lastCheckinEpochDay = today.toEpochDay()
     }
 
-    /** Deterministic one- or two-sentence summary of where the month stands. */
-    private fun localCheckin(snap: MonthSnapshot): String {
-        val month = Dates.monthName(snap.month)
-        val days = "${snap.daysLeft} ${if (snap.daysLeft == 1) "day" else "days"} left"
-        return when {
-            snap.remainingCents < 0 ->
-                "You're ${Money.format(-snap.remainingCents)} over the $month budget with $days."
-            snap.projectedSpendCents > snap.budgetCents * 105 / 100 ->
-                "${Money.format(snap.spentCents)} of ${Money.format(snap.budgetCents)} spent, $days. At this pace " +
-                    "you'd finish ${Money.format(snap.projectedSpendCents - snap.budgetCents)} over. " +
-                    "${Money.format(snap.safeTodayCents)} a day keeps you on plan."
-            else ->
-                "${Money.format(snap.spentCents)} of ${Money.format(snap.budgetCents)} spent, $days. On track: " +
-                    "${Money.format(snap.safeTodayCents)} a day is safe."
+    /** Once a morning: how many notes are due today or overdue, and what charges land today. */
+    private suspend fun morningSummary(today: LocalDate) {
+        if (settings.lastMorningSummaryEpochDay == today.toEpochDay()) return
+        val due = repo.notesDueOnOrBefore(today.toEpochDay())
+        val overdue = due.filter { it.dueEpochDay!! < today.toEpochDay() }
+        val todayNotes = due.filter { it.dueEpochDay == today.toEpochDay() }
+        val charges = repo.observeSubscriptions().first().filter { it.nextDueEpochDay == today.toEpochDay() }
+        if (todayNotes.isEmpty() && overdue.isEmpty() && charges.isEmpty()) {
+            settings.lastMorningSummaryEpochDay = today.toEpochDay()
+            return
         }
+        val parts = buildList {
+            if (todayNotes.isNotEmpty()) add("${todayNotes.size} ${if (todayNotes.size == 1) "note" else "notes"} today")
+            if (overdue.isNotEmpty()) add("${overdue.size} overdue")
+            if (charges.isNotEmpty()) add("${charges.size} ${if (charges.size == 1) "charge" else "charges"}")
+        }
+        val names = (todayNotes + overdue).take(3).joinToString(", ") { it.title }
+        Notifications.post(
+            context,
+            Notifications.CHANNEL_REMINDERS,
+            id = MORNING_ID,
+            title = "Today: ${parts.joinToString(" · ")}",
+            text = names.ifBlank { charges.joinToString(", ") { "${it.name} ${Money.format(it.amountCents)}" } },
+        )
+        settings.lastMorningSummaryEpochDay = today.toEpochDay()
     }
 
     companion object {
+        private const val MORNING_ID = 40_000
         private const val QUIET_START = 9
         private const val QUIET_END = 21
+        private const val MORNING_START = 6
+        private const val MORNING_END = 10
         private const val REMINDER_ID_BASE = 10_000
         private const val CANCEL_ID_BASE = 20_000
         private const val CHECKIN_ID = 30_000

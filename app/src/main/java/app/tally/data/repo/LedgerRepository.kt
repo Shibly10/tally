@@ -5,6 +5,10 @@ import app.tally.data.db.AppDatabase
 import app.tally.data.model.CategoryEntity
 import app.tally.data.model.ChatMessageEntity
 import app.tally.data.model.MonthlyPlanEntity
+import app.tally.data.model.NoteEntity
+import app.tally.data.model.NoteItemEntity
+import app.tally.data.model.NoteWithItems
+import app.tally.data.model.RepeatCycle
 import app.tally.data.model.SubscriptionEntity
 import app.tally.data.model.TransactionEntity
 import app.tally.data.model.TransactionWithCategory
@@ -27,6 +31,7 @@ class LedgerRepository(private val db: AppDatabase) {
     private val plans = db.planDao()
     private val subscriptions = db.subscriptionDao()
     private val chat = db.chatDao()
+    private val notes = db.noteDao()
 
     // ---- Categories ----
     fun observeCategories(): Flow<List<CategoryEntity>> = categories.observeAll()
@@ -129,6 +134,63 @@ class LedgerRepository(private val db: AppDatabase) {
         subscriptionId = sub.id,
     )
 
+    // ---- Notes ----
+    fun observeActiveNotes(): Flow<List<NoteWithItems>> = notes.observeActive()
+    fun observeDoneNotes(): Flow<List<NoteWithItems>> = notes.observeDone()
+    suspend fun activeNotes(): List<NoteEntity> = notes.active()
+    suspend fun notesDueOnOrBefore(day: Long): List<NoteEntity> = notes.dueOnOrBefore(day)
+    suspend fun remindableNotes(): List<NoteEntity> = notes.remindable()
+    suspend fun getNote(id: Long): NoteEntity? = notes.get(id)
+
+    /** Inserts or updates the note and replaces its checklist. Returns the note id. */
+    suspend fun saveNote(note: NoteEntity, items: List<NoteItemEntity>): Long = db.withTransaction {
+        val id = if (note.id == 0L) notes.insert(note) else { notes.update(note.copy(updatedAt = System.currentTimeMillis())); note.id }
+        notes.deleteItems(id)
+        if (items.isNotEmpty()) {
+            notes.insertItems(items.mapIndexed { index, item -> item.copy(id = 0, noteId = id, sortOrder = index) })
+        }
+        id
+    }
+
+    suspend fun updateNote(note: NoteEntity) = notes.update(note.copy(updatedAt = System.currentTimeMillis()))
+    suspend fun deleteNote(note: NoteEntity) = notes.delete(note)
+    suspend fun setItemDone(item: NoteItemEntity, done: Boolean) = notes.updateItem(item.copy(done = done))
+    suspend fun clearDoneNotes() = notes.clearDone()
+
+    /**
+     * Marks a note done. A repeating note rolls forward to its next date with its checklist
+     * reset instead. Returns the note as it is after the change.
+     */
+    suspend fun completeNote(note: NoteEntity, today: LocalDate): NoteEntity = db.withTransaction {
+        if (note.repeat != RepeatCycle.NONE) {
+            val base = note.dueEpochDay?.let { LocalDate.ofEpochDay(it) } ?: today
+            var next = note.repeat.next(base)
+            while (!next.isAfter(today)) next = note.repeat.next(next)
+            val rolled = note.copy(dueEpochDay = next.toEpochDay(), updatedAt = System.currentTimeMillis())
+            notes.update(rolled)
+            notes.resetItems(note.id)
+            rolled
+        } else {
+            val finished = note.copy(done = true, doneAt = System.currentTimeMillis(), updatedAt = System.currentTimeMillis())
+            notes.update(finished)
+            finished
+        }
+    }
+
+    suspend fun reopenNote(note: NoteEntity) = notes.update(note.copy(done = false, doneAt = null))
+
+    /** Planned spending on open notes dated within the month, or undated. */
+    fun observeEarmarked(month: YearMonth): Flow<Long> {
+        val (from, to) = Dates.range(month)
+        return notes.observeActive().map { list ->
+            list.sumOf { n ->
+                val amount = n.note.amountCents ?: 0L
+                val due = n.note.dueEpochDay
+                if (amount > 0 && (due == null || due in from..to)) amount else 0L
+            }
+        }
+    }
+
     // ---- Chat history ----
     fun observeChat(): Flow<List<ChatMessageEntity>> = chat.observeAll()
     suspend fun latestChat(limit: Int): List<ChatMessageEntity> = chat.latest(limit).asReversed()
@@ -146,13 +208,15 @@ class LedgerRepository(private val db: AppDatabase) {
             observeTotal(TxType.EXPENSE, previous),
         ) { plan, income, spent -> Triple(plan, income, spent) }
 
+        val extras = combine(observeSubscriptions(), previousFlow, observeEarmarked(month)) { subs, prev, earmarked ->
+            Triple(subs, prev, earmarked)
+        }
         return combine(
             observePlan(month),
             observeTotal(TxType.INCOME, month),
             observeTotal(TxType.EXPENSE, month),
-            observeSubscriptions(),
-            previousFlow,
-        ) { plan, income, spent, subs, prev ->
+            extras,
+        ) { plan, income, spent, (subs, prev, earmarked) ->
             val effectivePlan = plan ?: MonthlyPlanEntity(monthKey = Dates.key(month))
             val rollover = if (effectivePlan.rollover && prev.first != null) {
                 BudgetMath.effectiveBudget(prev.first!!, prev.second, 0) - prev.third
@@ -172,6 +236,7 @@ class LedgerRepository(private val db: AppDatabase) {
                 spentCents = spent,
                 rolloverCents = rollover,
                 upcomingCents = upcoming,
+                earmarkedCents = earmarked,
             )
         }
     }

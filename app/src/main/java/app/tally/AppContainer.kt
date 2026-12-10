@@ -11,21 +11,27 @@ import app.tally.domain.ActionExecutor
 import app.tally.domain.AiAssistant
 import app.tally.domain.Assistant
 import app.tally.domain.LocalAssistant
+import app.tally.domain.NotesService
 import app.tally.domain.ReceiptService
+import app.tally.ui.UiEvents
 
 /** Hand-rolled dependency container: no DI framework, nothing to keep the APK light. */
 class AppContainer(context: Context) {
-    val database: AppDatabase by lazy { AppDatabase.build(context) }
-    val repository: LedgerRepository by lazy { LedgerRepository(database) }
-    val settings: SettingsStore by lazy { SettingsStore(context) }
-    val secrets: SecretStore by lazy { SecretStore(context) }
+    private val app = context.applicationContext
 
-    private val executor: ActionExecutor by lazy { ActionExecutor(repository) }
+    val database: AppDatabase by lazy { AppDatabase.build(app) }
+    val repository: LedgerRepository by lazy { LedgerRepository(database) }
+    val settings: SettingsStore by lazy { SettingsStore(app) }
+    val secrets: SecretStore by lazy { SecretStore(app) }
+    val uiEvents = UiEvents()
+
+    val notes: NotesService by lazy { NotesService(app, repository) }
+    private val executor: ActionExecutor by lazy { ActionExecutor(repository, notes) }
     val localAssistant: LocalAssistant by lazy { LocalAssistant(executor) }
     val aiAssistant: AiAssistant by lazy { AiAssistant(repository, settings, secrets, executor) }
     val assistant: Assistant by lazy { Assistant(localAssistant, aiAssistant) }
 
-    private val receiptScanner: ReceiptScanner by lazy { ReceiptScanner(context.applicationContext) }
+    val receiptScanner: ReceiptScanner by lazy { ReceiptScanner(app) }
     val receipts: ReceiptService by lazy { ReceiptService(receiptScanner, aiAssistant, repository) }
-    val exporter: CsvExporter by lazy { CsvExporter(context.applicationContext, repository) }
+    val exporter: CsvExporter by lazy { CsvExporter(app, repository) }
 }

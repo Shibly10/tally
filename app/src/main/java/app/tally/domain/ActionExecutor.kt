@@ -2,7 +2,10 @@ package app.tally.domain
 
 import app.tally.data.model.BillingCycle
 import app.tally.data.model.MonthlyPlanEntity
+import app.tally.data.model.NoteEntity
+import app.tally.data.model.NoteItemEntity
 import app.tally.data.model.PlanMode
+import app.tally.data.model.RepeatCycle
 import app.tally.data.model.SubscriptionEntity
 import app.tally.data.model.TransactionEntity
 import app.tally.data.model.TxSource
@@ -19,6 +22,17 @@ sealed class AssistantAction {
     data class SetBudget(val cents: Long) : AssistantAction()
     data class SetSavingsGoal(val cents: Long) : AssistantAction()
     data class AddSubscription(val name: String, val cents: Long, val cycle: BillingCycle, val nextDue: LocalDate) : AssistantAction()
+    data class AddNote(
+        val title: String,
+        val body: String? = null,
+        val due: LocalDate? = null,
+        val minute: Int? = null,
+        val remind: Boolean = false,
+        val amountCents: Long? = null,
+        val items: List<String> = emptyList(),
+        val repeat: RepeatCycle = RepeatCycle.NONE,
+    ) : AssistantAction()
+    data class CompleteNote(val query: String) : AssistantAction()
 }
 
 data class ActionOutcome(val text: String, val undoTransactionId: Long? = null)
@@ -27,11 +41,62 @@ data class ActionOutcome(val text: String, val undoTransactionId: Long? = null)
  * Executes actions deterministically and describes what happened. The model never
  * touches the database and never does the arithmetic; this class does both.
  */
-class ActionExecutor(private val repo: LedgerRepository) {
+class ActionExecutor(
+    private val repo: LedgerRepository,
+    private val notes: NotesService,
+) {
 
     suspend fun execute(action: AssistantAction, source: TxSource, today: LocalDate = LocalDate.now()): ActionOutcome {
         val month = YearMonth.from(today)
         return when (action) {
+            is AssistantAction.AddNote -> {
+                val category = action.amountCents?.let {
+                    repo.getCategories().firstOrNull { c -> c.name.equals(hintFor(action.title), ignoreCase = true) && !c.forIncome }
+                }
+                val saved = notes.save(
+                    NoteEntity(
+                        title = action.title,
+                        body = action.body?.takeIf { it.isNotBlank() },
+                        dueEpochDay = action.due?.toEpochDay(),
+                        dueMinute = action.minute,
+                        remind = action.remind && action.due != null,
+                        amountCents = action.amountCents,
+                        categoryId = category?.id,
+                        repeat = action.repeat,
+                    ),
+                    action.items.filter { it.isNotBlank() }.map { NoteItemEntity(noteId = 0, text = it.trim()) },
+                )
+                val text = buildString {
+                    append("Noted: ${saved.title}")
+                    saved.dueEpochDay?.let { append(" · ${Dates.dueLabel(LocalDate.ofEpochDay(it), saved.dueMinute, today)}") }
+                    saved.amountCents?.let { append(" · ${Money.format(it)} earmarked") }
+                    if (saved.remind) append(" · reminder on")
+                    if (action.items.isNotEmpty()) append(" · ${action.items.size} items")
+                    append(".")
+                }
+                ActionOutcome(text)
+            }
+
+            is AssistantAction.CompleteNote -> {
+                val note = notes.findOpen(action.query)
+                    ?: return ActionOutcome("I couldn't find an open note matching “${action.query}”.")
+                if (note.amountCents != null && note.amountCents > 0) {
+                    val txId = notes.completeAndLog(note, today)
+                    val snap = repo.snapshot(month, today)
+                    ActionOutcome(
+                        "Done: ${note.title}. Logged ${Money.format(note.amountCents)} as an expense." +
+                            if (snap.isConfigured) " ${Money.format(snap.safeTodayCents)} safe to spend today." else "",
+                        undoTransactionId = txId,
+                    )
+                } else {
+                    val after = notes.complete(note, today)
+                    ActionOutcome(
+                        if (after.done) "Done: ${note.title}."
+                        else "Done for now: ${note.title} repeats, next ${Dates.formatShort(LocalDate.ofEpochDay(after.dueEpochDay!!))}.",
+                    )
+                }
+            }
+
             is AssistantAction.AddExpense -> {
                 val categories = repo.getCategories().filter { !it.forIncome }
                 val category = categories.firstOrNull { it.name.equals(action.category, ignoreCase = true) }
@@ -129,4 +194,6 @@ class ActionExecutor(private val repo: LedgerRepository) {
             }
         }
     }
+
+    private fun hintFor(title: String): String? = QuickParser.hintCategory(title.lowercase())
 }

@@ -19,10 +19,13 @@ data class MonthSnapshot(
     val rolloverCents: Long,
     /** Subscription charges still due later this month. */
     val upcomingCents: Long,
+    /** Planned spending written on open notes ("pay plumber $120"). */
+    val earmarkedCents: Long = 0,
 ) {
     val budgetCents: Long = BudgetMath.effectiveBudget(plan, incomeCents, rolloverCents)
     val remainingCents: Long = budgetCents - spentCents
-    val availableCents: Long = remainingCents - upcomingCents
+    /** What is genuinely free after charges and notes still to come. */
+    val availableCents: Long = remainingCents - upcomingCents - earmarkedCents
 
     val daysInMonth: Int = month.lengthOfMonth()
     val daysLeft: Int = when {
@@ -43,6 +46,23 @@ data class MonthSnapshot(
     val dailyPaceCents: Long = spentCents / daysElapsed
     val projectedSpendCents: Long = dailyPaceCents * daysInMonth
 
+    /** One or two plain sentences on where the month stands, for the check-in card and notification. */
+    fun checkinSummary(): String {
+        val month = Dates.monthName(this.month)
+        val days = "$daysLeft ${if (daysLeft == 1) "day" else "days"} left"
+        return when {
+            !isConfigured -> "Set a budget or savings goal and this card will tell you how the month is going."
+            remainingCents < 0 ->
+                "You're ${Money.format(-remainingCents)} over the $month budget with $days."
+            projectedSpendCents > budgetCents * 105 / 100 ->
+                "${Money.format(spentCents)} of ${Money.format(budgetCents)} spent, $days. At this pace you'd finish " +
+                    "${Money.format(projectedSpendCents - budgetCents)} over. ${Money.format(safeTodayCents)} a day keeps you on plan."
+            else ->
+                "${Money.format(spentCents)} of ${Money.format(budgetCents)} spent, $days. On track: " +
+                    "${Money.format(safeTodayCents)} a day is safe."
+        }
+    }
+
     fun verdict(amountCents: Long, title: String?): Verdict {
         val monthName = Dates.monthName(month)
         val what = title?.let { " on $it" } ?: ""
@@ -55,7 +75,12 @@ data class MonthSnapshot(
         }
         val after = availableCents - amountCents
         val perDayAfter = if (daysLeft > 0) after / daysLeft else after
-        val upcomingNote = if (upcomingCents > 0) " after upcoming subscriptions" else ""
+        val upcomingNote = when {
+            upcomingCents > 0 && earmarkedCents > 0 -> " after upcoming subscriptions and planned notes"
+            upcomingCents > 0 -> " after upcoming subscriptions"
+            earmarkedCents > 0 -> " after the spending planned in your notes"
+            else -> ""
+        }
         return when {
             amountCents > availableCents -> Verdict(
                 Answer.NO,

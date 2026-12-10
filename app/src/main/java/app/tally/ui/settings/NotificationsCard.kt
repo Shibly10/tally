@@ -31,6 +31,15 @@ fun NotificationsCard(state: NotificationSettings, vm: SettingsViewModel) {
         granted = ok || Notifications.hasPermission(context)
     }
 
+    SettingsCard(title = "Your day") {
+        SwitchRow(
+            title = "Daily briefing",
+            subtitle = "A “Your day” sheet the first time you open Tally each day, when something is due.",
+            checked = state.dailyBriefing,
+            onCheckedChange = vm::setDailyBriefing,
+        )
+    }
+
     SettingsCard(title = "Notifications") {
         Hint(
             "Quiet by design: an icon in the status bar and a line in the shade, never a pop-up " +
@@ -50,6 +59,13 @@ fun NotificationsCard(state: NotificationSettings, vm: SettingsViewModel) {
             subtitle = "A few days before each charge, and on cancel-by dates.",
             checked = state.subscriptionReminders,
             onCheckedChange = vm::setSubscriptionReminders,
+            enabled = granted,
+        )
+        SwitchRow(
+            title = "Morning summary",
+            subtitle = "One line each morning with today's notes and charges, when there are any.",
+            checked = state.morningSummary,
+            onCheckedChange = vm::setMorningSummary,
             enabled = granted,
         )
         SwitchRow(

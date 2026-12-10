@@ -6,6 +6,7 @@ import app.tally.ai.LlmProviders
 import app.tally.ai.ProviderConfig
 import app.tally.ai.Role
 import app.tally.data.model.BillingCycle
+import app.tally.data.model.RepeatCycle
 import app.tally.data.model.TxSource
 import app.tally.data.repo.LedgerRepository
 import app.tally.data.repo.SecretStore
@@ -96,6 +97,16 @@ class AiAssistant(
                     "${it.name} ${Money.format(it.amountCents)} on ${Dates.formatShort(LocalDate.ofEpochDay(it.nextDueEpochDay))}"
                 })
             }
+            val openNotes = repo.activeNotes().take(12)
+            if (openNotes.isNotEmpty()) {
+                appendLine("- open notes: " + openNotes.joinToString("; ") { n ->
+                    buildString {
+                        append(n.title)
+                        n.dueEpochDay?.let { append(" (${Dates.dueLabel(LocalDate.ofEpochDay(it), n.dueMinute, today)})") }
+                        n.amountCents?.let { append(" ${Money.format(it)}") }
+                    }
+                })
+            }
             appendLine()
             appendLine("Expense categories (pick one exactly): $expenseCategories")
             appendLine()
@@ -108,6 +119,10 @@ class AiAssistant(
             appendLine("""- {"type":"set_budget","amount":1300}""")
             appendLine("""- {"type":"set_savings_goal","amount":500}""")
             appendLine("""- {"type":"add_subscription","name":"Netflix","amount":15.49,"cycle":"monthly","next_due":"2026-12-20"}""")
+            appendLine("""- {"type":"add_note","title":"Call dentist","body":null,"due":"2026-12-11","time":"15:00","remind":true,"amount":null,"items":[],"repeat":"none"}""")
+            appendLine("""- {"type":"complete_note","title":"dentist"}""")
+            appendLine("Notes are sticky notes: tasks, lists (use items), reminders, or planned payments (amount). due/time/amount may be null; repeat is none|daily|weekly|monthly|yearly.")
+            appendLine("Use complete_note when the user says they did something that matches an open note.")
             appendLine("Rules:")
             appendLine("- Use an empty actions list for questions, advice or chit-chat.")
             appendLine("- Never compute totals, remaining amounts or verdicts yourself; the app appends exact figures after your reply. For 'can I afford X' emit can_afford and keep the reply to a few words.")
@@ -225,6 +240,26 @@ class AiAssistant(
                 val name = item.optString("name")
                 if (cents > 0 && name.isNotBlank()) AssistantAction.AddSubscription(name, cents, cycle, nextDue) else null
             }
+            "add_note" -> {
+                val title = item.optString("title")
+                if (title.isBlank()) return null
+                val due = runCatching { LocalDate.parse(item.optString("due")) }.getOrNull()
+                val minute = item.optString("time").takeIf { it.matches(Regex("""\d{1,2}:\d{2}""")) }
+                    ?.split(":")?.let { it[0].toInt() * 60 + it[1].toInt() }
+                val items = item.optJSONArray("items")?.let { arr -> (0 until arr.length()).map { arr.optString(it) } }.orEmpty()
+                AssistantAction.AddNote(
+                    title = title,
+                    body = item.optString("body").takeIf { it.isNotBlank() && it != "null" },
+                    due = due,
+                    minute = if (due != null) minute else null,
+                    remind = item.optBoolean("remind", false),
+                    amountCents = cents.takeIf { it > 0 },
+                    items = items.filter { it.isNotBlank() },
+                    repeat = RepeatCycle.entries.firstOrNull { it.name.equals(item.optString("repeat"), ignoreCase = true) }
+                        ?: RepeatCycle.NONE,
+                )
+            }
+            "complete_note" -> item.optString("title").takeIf { it.isNotBlank() }?.let { AssistantAction.CompleteNote(it) }
             else -> null
         }
     }

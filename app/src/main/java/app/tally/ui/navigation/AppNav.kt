@@ -9,9 +9,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -20,31 +20,38 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import app.tally.ui.UiEvents
 import app.tally.ui.chat.ChatScreen
 import app.tally.ui.home.HomeScreen
+import app.tally.ui.notes.NotesScreen
 import app.tally.ui.settings.SettingsScreen
 import app.tally.ui.subscriptions.SubscriptionsScreen
 import app.tally.ui.transactions.TransactionsScreen
 
+/** Bottom-bar tabs. Settings is reached from the gear on Home, not the bar. */
 enum class Tab(val route: String, val label: String, val icon: ImageVector) {
     Home("home", "Home", Icons.Outlined.Home),
     Transactions("transactions", "Activity", Icons.AutoMirrored.Outlined.List),
     Subscriptions("subscriptions", "Subs", Icons.Outlined.DateRange),
+    Notes("notes", "Notes", Icons.Outlined.CheckCircle),
     Chat("chat", "Chat", Icons.AutoMirrored.Outlined.Send),
-    Settings("settings", "Settings", Icons.Outlined.Settings),
 }
 
-private fun NavHostController.switchTo(tab: Tab) {
-    navigate(tab.route) {
+const val SETTINGS_ROUTE = "settings"
+
+private fun NavHostController.switchTo(route: String) {
+    navigate(route) {
         popUpTo(graph.findStartDestination().id) { saveState = true }
         launchSingleTop = true
         restoreState = true
@@ -52,10 +59,19 @@ private fun NavHostController.switchTo(tab: Tab) {
 }
 
 @Composable
-fun TallyNavHost() {
+fun TallyNavHost(uiEvents: UiEvents) {
     val nav = rememberNavController()
     val backStack by nav.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route
+    val pending by uiEvents.pending.collectAsStateWithLifecycle()
+
+    // A shortcut or a note notification lands on the Notes tab; the tab consumes the request.
+    LaunchedEffect(pending) {
+        when (pending) {
+            UiEvents.NEW_NOTE -> nav.switchTo(Tab.Notes.route)
+            UiEvents.OPEN_NOTES -> { nav.switchTo(Tab.Notes.route); uiEvents.consume(UiEvents.OPEN_NOTES) }
+        }
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -64,7 +80,7 @@ fun TallyNavHost() {
                 Tab.entries.forEach { tab ->
                     NavigationBarItem(
                         selected = currentRoute == tab.route,
-                        onClick = { nav.switchTo(tab) },
+                        onClick = { nav.switchTo(tab.route) },
                         icon = { Icon(tab.icon, contentDescription = tab.label) },
                         label = { Text(tab.label) },
                         colors = NavigationBarItemDefaults.colors(
@@ -83,7 +99,6 @@ fun TallyNavHost() {
             navController = nav,
             startDestination = Tab.Home.route,
             modifier = Modifier.padding(padding).consumeWindowInsets(padding),
-            // Tabs cross-fade with a small upward drift instead of the default hard cut.
             enterTransition = { fadeIn(tween(220)) + slideInVertically(tween(260)) { it / 28 } },
             exitTransition = { fadeOut(tween(140)) },
             popEnterTransition = { fadeIn(tween(220)) + slideInVertically(tween(260)) { it / 28 } },
@@ -91,16 +106,18 @@ fun TallyNavHost() {
         ) {
             composable(Tab.Home.route) {
                 HomeScreen(
-                    onOpenSettings = { nav.switchTo(Tab.Settings) },
-                    onOpenSubscriptions = { nav.switchTo(Tab.Subscriptions) },
-                    onOpenTransactions = { nav.switchTo(Tab.Transactions) },
+                    onOpenSettings = { nav.switchTo(SETTINGS_ROUTE) },
+                    onOpenSubscriptions = { nav.switchTo(Tab.Subscriptions.route) },
+                    onOpenTransactions = { nav.switchTo(Tab.Transactions.route) },
+                    onOpenNotes = { nav.switchTo(Tab.Notes.route) },
                 )
             }
             composable(Tab.Transactions.route) { TransactionsScreen() }
             composable(Tab.Subscriptions.route) { SubscriptionsScreen() }
+            composable(Tab.Notes.route) { NotesScreen() }
             composable(Tab.Chat.route) { ChatScreen() }
-            composable(Tab.Settings.route) {
-                SettingsScreen(onPlanSaved = { nav.switchTo(Tab.Home) })
+            composable(SETTINGS_ROUTE) {
+                SettingsScreen(onPlanSaved = { nav.switchTo(Tab.Home.route) })
             }
         }
     }

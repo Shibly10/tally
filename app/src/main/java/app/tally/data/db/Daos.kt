@@ -10,6 +10,9 @@ import androidx.room.Upsert
 import app.tally.data.model.CategoryEntity
 import app.tally.data.model.ChatMessageEntity
 import app.tally.data.model.MonthlyPlanEntity
+import app.tally.data.model.NoteEntity
+import app.tally.data.model.NoteItemEntity
+import app.tally.data.model.NoteWithItems
 import app.tally.data.model.SubscriptionEntity
 import app.tally.data.model.TransactionEntity
 import app.tally.data.model.TransactionWithCategory
@@ -90,6 +93,57 @@ interface PlanDao {
 
     @Upsert
     suspend fun upsert(plan: MonthlyPlanEntity)
+}
+
+@Dao
+interface NoteDao {
+    @Transaction
+    @Query(
+        "SELECT * FROM notes WHERE done = 0 ORDER BY pinned DESC, " +
+            "CASE WHEN dueEpochDay IS NULL THEN 1 ELSE 0 END, dueEpochDay, " +
+            "CASE WHEN dueMinute IS NULL THEN 1 ELSE 0 END, dueMinute, createdAt DESC"
+    )
+    fun observeActive(): Flow<List<NoteWithItems>>
+
+    @Transaction
+    @Query("SELECT * FROM notes WHERE done = 1 ORDER BY doneAt DESC LIMIT 200")
+    fun observeDone(): Flow<List<NoteWithItems>>
+
+    @Query("SELECT * FROM notes WHERE done = 0 AND remind = 1 AND dueEpochDay IS NOT NULL")
+    suspend fun remindable(): List<NoteEntity>
+
+    @Query("SELECT * FROM notes WHERE done = 0 AND dueEpochDay IS NOT NULL AND dueEpochDay <= :day ORDER BY dueEpochDay, dueMinute")
+    suspend fun dueOnOrBefore(day: Long): List<NoteEntity>
+
+    @Query("SELECT * FROM notes WHERE done = 0 ORDER BY pinned DESC, createdAt DESC")
+    suspend fun active(): List<NoteEntity>
+
+    @Query("SELECT * FROM notes WHERE id = :id")
+    suspend fun get(id: Long): NoteEntity?
+
+    @Insert
+    suspend fun insert(note: NoteEntity): Long
+
+    @Update
+    suspend fun update(note: NoteEntity)
+
+    @Delete
+    suspend fun delete(note: NoteEntity)
+
+    @Query("DELETE FROM notes WHERE done = 1")
+    suspend fun clearDone()
+
+    @Insert
+    suspend fun insertItems(items: List<NoteItemEntity>)
+
+    @Update
+    suspend fun updateItem(item: NoteItemEntity)
+
+    @Query("DELETE FROM note_items WHERE noteId = :noteId")
+    suspend fun deleteItems(noteId: Long)
+
+    @Query("UPDATE note_items SET done = 0 WHERE noteId = :noteId")
+    suspend fun resetItems(noteId: Long)
 }
 
 @Dao

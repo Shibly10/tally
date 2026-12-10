@@ -139,6 +139,8 @@ class SettingsViewModel(
     fun setSubscriptionReminders(enabled: Boolean) = settings.setSubscriptionReminders(enabled)
     fun setBudgetCheckins(enabled: Boolean) = settings.setBudgetCheckins(enabled)
     fun setCheckinEveryDays(days: Int) = settings.setCheckinEveryDays(days)
+    fun setMorningSummary(enabled: Boolean) = settings.setMorningSummary(enabled)
+    fun setDailyBriefing(enabled: Boolean) = settings.setDailyBriefing(enabled)
 
     fun setPrice(model: String, inputText: String, outputText: String) {
         val input = inputText.toDoubleOrNull() ?: return

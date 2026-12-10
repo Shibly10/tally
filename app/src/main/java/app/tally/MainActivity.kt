@@ -1,5 +1,6 @@
 package app.tally
 
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.SystemBarStyle
@@ -45,6 +46,7 @@ class MainActivity : FragmentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         if (container.settings.biometricLock.value) locked.value = true
+        handleAction(intent)
 
         setContent {
             val factory = remember { TallyViewModelFactory(container) }
@@ -54,12 +56,23 @@ class MainActivity : FragmentActivity() {
                     // The lock is an opaque overlay, not a replacement: the screens underneath,
                     // their view models and any pending activity result (a receipt photo) survive.
                     Box(Modifier.fillMaxSize()) {
-                        TallyNavHost()
+                        TallyNavHost(container.uiEvents)
                         if (isLocked) LockScreen(onUnlock = ::showBiometricPrompt)
                     }
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleAction(intent)
+    }
+
+    /** Launcher shortcuts and notification taps say where to go through one extra. */
+    private fun handleAction(intent: Intent?) {
+        intent?.getStringExtra(EXTRA_ACTION)?.let { container.uiEvents.request(it) }
+        intent?.removeExtra(EXTRA_ACTION)
     }
 
     override fun onStart() {
@@ -74,6 +87,10 @@ class MainActivity : FragmentActivity() {
         if (container.settings.biometricLock.value && !LockGate.isBypassing) locked.value = true
         // Whatever was just logged should show on the home screen right away.
         (application as TallyApp).appScope.launch { runCatching { WidgetUpdater.updateAll(applicationContext) } }
+    }
+
+    companion object {
+        const val EXTRA_ACTION = "tally.action"
     }
 
     private fun showBiometricPrompt() {

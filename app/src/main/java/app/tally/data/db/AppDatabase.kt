@@ -9,6 +9,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import app.tally.data.model.CategoryEntity
 import app.tally.data.model.ChatMessageEntity
 import app.tally.data.model.MonthlyPlanEntity
+import app.tally.data.model.NoteEntity
+import app.tally.data.model.NoteItemEntity
 import app.tally.data.model.SubscriptionEntity
 import app.tally.data.model.TransactionEntity
 
@@ -19,10 +21,15 @@ import app.tally.data.model.TransactionEntity
         MonthlyPlanEntity::class,
         SubscriptionEntity::class,
         ChatMessageEntity::class,
+        NoteEntity::class,
+        NoteItemEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2)],
+    autoMigrations = [
+        AutoMigration(from = 1, to = 2),
+        AutoMigration(from = 2, to = 3),
+    ],
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun categoryDao(): CategoryDao
@@ -30,6 +37,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun planDao(): PlanDao
     abstract fun subscriptionDao(): SubscriptionDao
     abstract fun chatDao(): ChatDao
+    abstract fun noteDao(): NoteDao
 
     companion object {
         const val NAME = "tally.db"

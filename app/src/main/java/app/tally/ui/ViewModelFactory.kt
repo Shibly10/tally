@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModelProvider
 import app.tally.AppContainer
 import app.tally.ui.chat.ChatViewModel
 import app.tally.ui.home.HomeViewModel
+import app.tally.ui.notes.NotesViewModel
 import app.tally.ui.receipt.ReceiptViewModel
 import app.tally.ui.settings.SettingsViewModel
 import app.tally.ui.subscriptions.SubscriptionsViewModel
@@ -19,7 +20,9 @@ class TallyViewModelFactory(private val container: AppContainer) : ViewModelProv
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T = when {
         modelClass.isAssignableFrom(HomeViewModel::class.java) ->
-            HomeViewModel(container.repository, container.assistant)
+            HomeViewModel(container.repository, container.assistant, container.aiAssistant, container.notes, container.settings)
+        modelClass.isAssignableFrom(NotesViewModel::class.java) ->
+            NotesViewModel(container.repository, container.notes, container.receiptScanner, container.uiEvents)
         modelClass.isAssignableFrom(TransactionsViewModel::class.java) ->
             TransactionsViewModel(container.repository)
         modelClass.isAssignableFrom(SubscriptionsViewModel::class.java) ->

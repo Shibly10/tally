@@ -4,6 +4,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,22 +14,33 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -43,19 +55,18 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.tally.R
+import app.tally.data.model.NoteEntity
+import app.tally.data.model.NoteWithItems
+import app.tally.data.model.SubscriptionEntity
 import app.tally.domain.Dates
 import app.tally.domain.Money
 import app.tally.domain.MonthSnapshot
 import app.tally.ui.LocalViewModelFactory
-import app.tally.ui.receipt.ReceiptFlow
-import app.tally.ui.receipt.ReceiptLaunchers
-import app.tally.ui.receipt.ReceiptViewModel
-import app.tally.ui.receipt.ScanMenu
-import app.tally.ui.receipt.rememberReceiptLaunchers
 import app.tally.ui.components.EmptyState
 import app.tally.ui.components.MessageInputBar
 import app.tally.ui.components.ProgressRing
@@ -63,6 +74,13 @@ import app.tally.ui.components.SectionTitle
 import app.tally.ui.components.StatTile
 import app.tally.ui.components.SubscriptionRow
 import app.tally.ui.components.TransactionRow
+import app.tally.ui.notes.CompleteNoteDialog
+import app.tally.ui.notes.NotePalette
+import app.tally.ui.receipt.ReceiptFlow
+import app.tally.ui.receipt.ReceiptLaunchers
+import app.tally.ui.receipt.ReceiptViewModel
+import app.tally.ui.receipt.ScanMenu
+import app.tally.ui.receipt.rememberReceiptLaunchers
 import java.time.LocalDate
 import java.time.LocalTime
 import kotlin.math.roundToInt
@@ -72,12 +90,15 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     onOpenSubscriptions: () -> Unit,
     onOpenTransactions: () -> Unit,
+    onOpenNotes: () -> Unit,
     vm: HomeViewModel = viewModel(factory = LocalViewModelFactory.current),
 ) {
     val state by vm.uiState.collectAsStateWithLifecycle()
+    val tipBusy by vm.tipBusy.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val receiptVm: ReceiptViewModel = viewModel(factory = LocalViewModelFactory.current)
     val launchers = rememberReceiptLaunchers(receiptVm)
+    var completing by remember { mutableStateOf<NoteEntity?>(null) }
     ReceiptFlow(receiptVm)
     LaunchedEffect(Unit) { receiptVm.saved.collect { snackbar.showSnackbar(it, withDismissAction = true) } }
     LaunchedEffect(Unit) {
@@ -93,6 +114,20 @@ fun HomeScreen(
         }
     }
 
+    completing?.let { note ->
+        CompleteNoteDialog(
+            note = note,
+            categories = state.categories.values.toList(),
+            onLog = { vm.completeNote(note, logExpense = true); completing = null },
+            onJustDone = { vm.completeNote(note, logExpense = false); completing = null },
+            onDismiss = { completing = null },
+        )
+    }
+
+    if (state.showBriefing) {
+        BriefingSheet(state = state, today = vm.today, onDismiss = vm::dismissBriefing, onOpenNotes = { vm.dismissBriefing(); onOpenNotes() })
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbar) },
@@ -102,16 +137,40 @@ fun HomeScreen(
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            item { HomeHeader(vm.today, launchers) }
+            item { HomeHeader(vm.today, launchers, onOpenSettings) }
             state.snapshot?.let { snapshot ->
                 item { HeroCard(snapshot, onOpenSettings) }
                 if (snapshot.isConfigured) item { StatRow(snapshot) }
             }
             item {
                 MessageInputBar(
-                    placeholder = "Try “coffee 6.50” or “got paid 2400”",
+                    placeholder = "Spend, earn, or “call dentist tomorrow 3pm”",
                     onSubmit = vm::quickAdd,
                 )
+            }
+            if (state.dueNotes.isNotEmpty() || state.chargesToday.isNotEmpty()) {
+                item {
+                    TodayCard(
+                        state = state,
+                        today = vm.today,
+                        onOpenNotes = onOpenNotes,
+                        onComplete = { note ->
+                            if ((note.amountCents ?: 0) > 0) completing = note else vm.completeNote(note, logExpense = false)
+                        },
+                    )
+                }
+            }
+            state.snapshot?.takeIf { it.isConfigured }?.let { snapshot ->
+                item {
+                    CheckinCard(
+                        snapshot = snapshot,
+                        tip = state.checkinTip,
+                        today = vm.today,
+                        aiConfigured = vm.isAiConfigured,
+                        busy = tipBusy,
+                        onNewTip = vm::requestTip,
+                    )
+                }
             }
             if (state.upcoming.isNotEmpty()) {
                 item {
@@ -151,7 +210,7 @@ fun HomeScreen(
 }
 
 @Composable
-private fun HomeHeader(today: LocalDate, launchers: ReceiptLaunchers) {
+private fun HomeHeader(today: LocalDate, launchers: ReceiptLaunchers, onOpenSettings: () -> Unit) {
     val greeting = when (LocalTime.now().hour) {
         in 5..11 -> "Good morning"
         in 12..16 -> "Good afternoon"
@@ -173,6 +232,9 @@ private fun HomeHeader(today: LocalDate, launchers: ReceiptLaunchers) {
                 Icon(painterResource(R.drawable.ic_camera), contentDescription = "Scan a receipt")
             }
             ScanMenu(expanded = menuOpen, onDismiss = { menuOpen = false }, launchers = launchers)
+        }
+        IconButton(onClick = onOpenSettings) {
+            Icon(Icons.Outlined.Settings, contentDescription = "Settings", tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -210,8 +272,6 @@ private fun HeroCard(snapshot: MonthSnapshot, onOpenSettings: () -> Unit) {
         snapshot.progress >= 0.85f -> MaterialTheme.colorScheme.tertiary
         else -> MaterialTheme.colorScheme.primary
     }
-
-    // Numbers glide to their new value instead of snapping, so a quick-add feels alive.
     val animatedSafe by animateFloatAsState(
         targetValue = snapshot.safeTodayCents.toFloat(),
         animationSpec = tween(durationMillis = 700, easing = FastOutSlowInEasing),
@@ -222,17 +282,15 @@ private fun HeroCard(snapshot: MonthSnapshot, onOpenSettings: () -> Unit) {
         animationSpec = tween(durationMillis = 900, easing = FastOutSlowInEasing),
         label = "monthProgress",
     )
-
     val status = buildString {
-        if (over) {
-            append("${Money.format(-snapshot.remainingCents)} over budget")
-        } else {
-            append("${Money.format(snapshot.remainingCents)} left of ${Money.format(snapshot.budgetCents)}")
-        }
+        if (over) append("${Money.format(-snapshot.remainingCents)} over budget")
+        else append("${Money.format(snapshot.remainingCents)} left of ${Money.format(snapshot.budgetCents)}")
         append(" · ${snapshot.daysLeft} ${if (snapshot.daysLeft == 1) "day" else "days"} to go")
-        if (snapshot.upcomingCents > 0) {
-            append("\n${Money.format(snapshot.upcomingCents)} in subscriptions still due")
+        val held = buildList {
+            if (snapshot.upcomingCents > 0) add("${Money.format(snapshot.upcomingCents)} in subscriptions")
+            if (snapshot.earmarkedCents > 0) add("${Money.format(snapshot.earmarkedCents)} planned in notes")
         }
+        if (held.isNotEmpty()) append("\n${held.joinToString(" · ")} still to come")
     }
 
     Box(
@@ -247,7 +305,6 @@ private fun HeroCard(snapshot: MonthSnapshot, onOpenSettings: () -> Unit) {
                 ),
             )
             .drawBehind {
-                // A soft glow in the corner behind the ring.
                 drawCircle(
                     color = accent.copy(alpha = 0.10f),
                     radius = size.width * 0.38f,
@@ -257,23 +314,11 @@ private fun HeroCard(snapshot: MonthSnapshot, onOpenSettings: () -> Unit) {
     ) {
         Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(
-                    "SAFE TO SPEND TODAY",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Text("SAFE TO SPEND TODAY", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(2.dp))
-                Text(
-                    Money.format(animatedSafe.roundToInt().toLong()),
-                    style = MaterialTheme.typography.displayMedium,
-                    color = accent,
-                )
+                Text(Money.format(animatedSafe.roundToInt().toLong()), style = MaterialTheme.typography.displayMedium, color = accent)
                 Spacer(Modifier.height(6.dp))
-                Text(
-                    status,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Spacer(Modifier.width(16.dp))
             ProgressRing(
@@ -282,10 +327,7 @@ private fun HeroCard(snapshot: MonthSnapshot, onOpenSettings: () -> Unit) {
                 trackColor = Color.White.copy(alpha = 0.08f),
                 modifier = Modifier.size(92.dp),
             ) {
-                Text(
-                    "${(snapshot.progress * 100).roundToInt()}%",
-                    style = MaterialTheme.typography.titleSmall,
-                )
+                Text("${(snapshot.progress * 100).roundToInt()}%", style = MaterialTheme.typography.titleSmall)
             }
         }
     }
@@ -295,17 +337,170 @@ private fun HeroCard(snapshot: MonthSnapshot, onOpenSettings: () -> Unit) {
 private fun StatRow(snapshot: MonthSnapshot) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         StatTile("Spent", Money.format(snapshot.spentCents), Modifier.weight(1f))
-        StatTile(
-            "Income",
-            Money.format(snapshot.incomeCents),
-            Modifier.weight(1f),
-            accent = MaterialTheme.colorScheme.primary,
-        )
+        StatTile("Income", Money.format(snapshot.incomeCents), Modifier.weight(1f), accent = MaterialTheme.colorScheme.primary)
         StatTile(
             "Left",
             Money.format(snapshot.remainingCents),
             Modifier.weight(1f),
             accent = if (snapshot.remainingCents < 0) MaterialTheme.colorScheme.error else null,
         )
+    }
+}
+
+/** Today's notes (overdue first) and charges, tickable in place. */
+@Composable
+private fun TodayCard(state: HomeUiState, today: LocalDate, onOpenNotes: () -> Unit, onComplete: (NoteEntity) -> Unit) {
+    Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainer) {
+        Column(Modifier.padding(start = 20.dp, end = 8.dp, top = 16.dp, bottom = 10.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    buildString {
+                        append("TODAY")
+                        if (state.dueNotes.isNotEmpty()) append(" · ${state.dueNotes.size} ${if (state.dueNotes.size == 1) "note" else "notes"}")
+                        if (state.overdueCount > 0) append(" · ${state.overdueCount} overdue")
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (state.overdueCount > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = onOpenNotes) { Text("All notes") }
+            }
+            state.dueNotes.take(6).forEach { item -> TodayNoteRow(item, today, onComplete) }
+            if (state.dueNotes.size > 6) {
+                Text("+${state.dueNotes.size - 6} more", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            state.chargesToday.forEach { sub -> TodayChargeRow(sub) }
+        }
+    }
+}
+
+@Composable
+private fun TodayNoteRow(item: NoteWithItems, today: LocalDate, onComplete: (NoteEntity) -> Unit) {
+    val note = item.note
+    val accent = NotePalette.accent(note.color)
+    val overdue = note.dueEpochDay!! < today.toEpochDay()
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.size(26.dp).clip(CircleShape).background(accent.copy(alpha = 0.18f)).clickable { onComplete(note) },
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Outlined.Check, contentDescription = "Done", tint = accent, modifier = Modifier.size(16.dp)) }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(note.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val detail = buildList {
+                add(Dates.dueLabel(LocalDate.ofEpochDay(note.dueEpochDay), note.dueMinute, today))
+                note.amountCents?.let { add(Money.format(it)) }
+                if (item.items.isNotEmpty()) add("${item.items.count { it.done }}/${item.items.size} done")
+            }.joinToString(" · ")
+            Text(
+                detail,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun TodayChargeRow(sub: SubscriptionEntity) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(26.dp), contentAlignment = Alignment.Center) { Text("🔁") }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(sub.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("Charges today · ${Money.format(sub.amountCents)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
+        }
+    }
+}
+
+/** The periodic financial guidance, always visible: deterministic summary plus the last AI tip. */
+@Composable
+private fun CheckinCard(
+    snapshot: MonthSnapshot,
+    tip: Pair<String, Long>?,
+    today: LocalDate,
+    aiConfigured: Boolean,
+    busy: Boolean,
+    onNewTip: () -> Unit,
+) {
+    Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainer) {
+        Column(Modifier.padding(20.dp)) {
+            Text("CHECK-IN", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(6.dp))
+            Text(snapshot.checkinSummary(), style = MaterialTheme.typography.bodyMedium)
+            tip?.let { (text, day) ->
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "TIP · ${if (day == today.toEpochDay()) "today" else Dates.formatShort(LocalDate.ofEpochDay(day))}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+            }
+            if (aiConfigured) {
+                Spacer(Modifier.height(4.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                    if (busy) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                    TextButton(onClick = onNewTip, enabled = !busy) { Text(if (tip == null) "Get a tip" else "New tip") }
+                }
+            }
+        }
+    }
+}
+
+/** "Your day" on the first open of the day, when there is something on it. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BriefingSheet(state: HomeUiState, today: LocalDate, onDismiss: () -> Unit, onOpenNotes: () -> Unit) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp).navigationBarsPadding()) {
+            Text(Dates.formatLong(today), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Your day", style = MaterialTheme.typography.headlineMedium)
+            Spacer(Modifier.height(12.dp))
+            state.snapshot?.takeIf { it.isConfigured }?.let {
+                Text(
+                    "${Money.format(it.safeTodayCents)} safe to spend today.",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Spacer(Modifier.height(10.dp))
+            }
+            if (state.dueNotes.isNotEmpty()) {
+                Text(
+                    "${state.dueNotes.size} ${if (state.dueNotes.size == 1) "NOTE" else "NOTES"}" +
+                        if (state.overdueCount > 0) " · ${state.overdueCount} OVERDUE" else "",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                state.dueNotes.take(8).forEach { item ->
+                    val overdue = item.note.dueEpochDay!! < today.toEpochDay()
+                    Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(8.dp).clip(CircleShape).background(NotePalette.accent(item.note.color)))
+                        Spacer(Modifier.width(10.dp))
+                        Text(item.note.title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        item.note.dueMinute?.let {
+                            Text(Dates.formatMinute(it), style = MaterialTheme.typography.bodySmall, color = if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                        } ?: if (overdue) Text("overdue", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) else Unit
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+            }
+            if (state.chargesToday.isNotEmpty()) {
+                Text("CHARGES TODAY", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                state.chargesToday.forEach { sub ->
+                    Text("${sub.name} · ${Money.format(sub.amountCents)}", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(vertical = 4.dp))
+                }
+                Spacer(Modifier.height(10.dp))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                TextButton(onClick = onOpenNotes) { Text("Open notes") }
+                Button(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("Got it") }
+            }
+        }
     }
 }

@@ -45,6 +45,10 @@ data class NotificationSettings(
     val budgetCheckins: Boolean = true,
     /** Days between budget check-ins. */
     val checkinEveryDays: Int = 3,
+    /** One quiet notification each morning with today's notes and charges. */
+    val morningSummary: Boolean = true,
+    /** A "Your day" sheet the first time the app opens each day. */
+    val dailyBriefing: Boolean = true,
 )
 
 /**
@@ -88,10 +92,40 @@ class SettingsStore(context: Context) {
         _notifications.value = readNotifications()
     }
 
+    fun setMorningSummary(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_NOTIFY_MORNING, enabled).apply()
+        _notifications.value = readNotifications()
+    }
+
+    fun setDailyBriefing(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_DAILY_BRIEFING, enabled).apply()
+        _notifications.value = readNotifications()
+    }
+
     /** Epoch day of the last budget check-in, or -1. */
     var lastCheckinEpochDay: Long
         get() = prefs.getLong(KEY_LAST_CHECKIN, -1)
         set(value) = prefs.edit().putLong(KEY_LAST_CHECKIN, value).apply()
+
+    var lastMorningSummaryEpochDay: Long
+        get() = prefs.getLong(KEY_LAST_MORNING, -1)
+        set(value) = prefs.edit().putLong(KEY_LAST_MORNING, value).apply()
+
+    var lastBriefingEpochDay: Long
+        get() = prefs.getLong(KEY_LAST_BRIEFING, -1)
+        set(value) = prefs.edit().putLong(KEY_LAST_BRIEFING, value).apply()
+
+    /** The latest AI check-in tip, shown on the Home card until a newer one replaces it. */
+    private val _checkinTip = MutableStateFlow(readTip())
+    val checkinTip: StateFlow<Pair<String, Long>?> = _checkinTip
+
+    fun saveCheckinTip(tip: String, epochDay: Long) {
+        prefs.edit().putString(KEY_TIP_TEXT, tip).putLong(KEY_TIP_DAY, epochDay).apply()
+        _checkinTip.value = readTip()
+    }
+
+    private fun readTip(): Pair<String, Long>? =
+        prefs.getString(KEY_TIP_TEXT, null)?.takeIf { it.isNotBlank() }?.let { it to prefs.getLong(KEY_TIP_DAY, -1) }
 
     /**
      * Returns true the first time a key is seen, false afterwards. Used so a reminder for a
@@ -120,6 +154,8 @@ class SettingsStore(context: Context) {
         subscriptionReminders = prefs.getBoolean(KEY_NOTIFY_SUBS, true),
         budgetCheckins = prefs.getBoolean(KEY_NOTIFY_CHECKINS, true),
         checkinEveryDays = prefs.getInt(KEY_CHECKIN_DAYS, 3),
+        morningSummary = prefs.getBoolean(KEY_NOTIFY_MORNING, true),
+        dailyBriefing = prefs.getBoolean(KEY_DAILY_BRIEFING, true),
     )
 
     fun setAiProvider(kind: ProviderKind?) {
@@ -218,5 +254,11 @@ class SettingsStore(context: Context) {
         private const val KEY_LAST_CHECKIN = "last_checkin_epoch_day"
         private const val KEY_NOTIFIED = "notified_keys"
         private const val KEY_DISMISSED = "dismissed_recurring"
+        private const val KEY_NOTIFY_MORNING = "notify_morning_summary"
+        private const val KEY_DAILY_BRIEFING = "daily_briefing"
+        private const val KEY_LAST_MORNING = "last_morning_summary_day"
+        private const val KEY_LAST_BRIEFING = "last_briefing_day"
+        private const val KEY_TIP_TEXT = "checkin_tip_text"
+        private const val KEY_TIP_DAY = "checkin_tip_day"
     }
 }

@@ -33,6 +33,25 @@ object Dates {
         else -> if (day.year == today.year) day.format(weekdayFmt) else formatLong(day)
     }
 
+    private val timeFmt = DateTimeFormatter.ofPattern("h:mm a", Locale.US)
+
+    fun formatMinute(minute: Int): String =
+        java.time.LocalTime.of(minute / 60, minute % 60).format(timeFmt).lowercase()
+
+    /** "Today 3:00 pm", "Tomorrow", "Fri, Dec 12", "Overdue · Dec 8". */
+    fun dueLabel(due: LocalDate, minute: Int?, today: LocalDate): String {
+        val days = ChronoUnit.DAYS.between(today, due)
+        val day = when {
+            days < 0 -> "Overdue · ${formatShort(due)}"
+            days == 0L -> "Today"
+            days == 1L -> "Tomorrow"
+            days < 7 -> due.format(DateTimeFormatter.ofPattern("EEEE", Locale.US))
+            due.year == today.year -> due.format(DateTimeFormatter.ofPattern("EEE, MMM d", Locale.US))
+            else -> formatLong(due)
+        }
+        return if (minute != null) "$day ${formatMinute(minute)}" else day
+    }
+
     fun relativeDue(due: LocalDate, today: LocalDate): String {
         val days = ChronoUnit.DAYS.between(today, due)
         return when {
