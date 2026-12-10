@@ -5,6 +5,7 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,18 +18,21 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -48,6 +52,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
@@ -61,6 +67,24 @@ import app.tally.ui.LocalViewModelFactory
 import app.tally.ui.components.EmptyState
 import app.tally.ui.receipt.ReceiptLaunchers
 import app.tally.ui.receipt.ScanMenu
+import java.time.LocalDate
+
+/** The board's sections, in display order. */
+private enum class Section(val title: String) {
+    PINNED("Pinned"), OVERDUE("Overdue"), TODAY("Today"), UPCOMING("Upcoming"), SOMEDAY("Someday"), DONE("Done")
+}
+
+private fun sectionFor(item: NoteWithItems, today: LocalDate): Section {
+    val note = item.note
+    if (note.done) return Section.DONE
+    if (note.pinned) return Section.PINNED
+    val due = note.dueEpochDay ?: return Section.SOMEDAY
+    return when {
+        due < today.toEpochDay() -> Section.OVERDUE
+        due == today.toEpochDay() -> Section.TODAY
+        else -> Section.UPCOMING
+    }
+}
 
 @Composable
 fun NotesScreen(vm: NotesViewModel = viewModel(factory = LocalViewModelFactory.current)) {
@@ -80,7 +104,6 @@ fun NotesScreen(vm: NotesViewModel = viewModel(factory = LocalViewModelFactory.c
     val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         notificationsAllowed = granted || Notifications.hasPermission(context)
     }
-    // Re-check when the screen comes back from the system settings page.
     LaunchedEffect(editorOpen) { notificationsAllowed = Notifications.hasPermission(context) }
 
     LaunchedEffect(Unit) { vm.events.collect { snackbar.showSnackbar(it, withDismissAction = true) } }
@@ -135,34 +158,34 @@ fun NotesScreen(vm: NotesViewModel = viewModel(factory = LocalViewModelFactory.c
                     ) { Icon(painterResource(R.drawable.ic_camera), contentDescription = "Scan a handwritten list") }
                     ScanMenu(expanded = scanMenu, onDismiss = { scanMenu = false }, launchers = launchers)
                 }
-                FloatingActionButton(
+                ExtendedFloatingActionButton(
                     onClick = { editing = null; editorOpen = true },
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
-                ) { Icon(Icons.Outlined.Add, contentDescription = "New note") }
+                    icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
+                    text = { Text("New note") },
+                )
             }
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
+            // ---- Header ----
             Row(
                 Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(Modifier.weight(1f)) {
-                    Text("Notes", style = MaterialTheme.typography.headlineMedium)
-                    Text(
-                        buildString {
-                            append("${state.openCount} open")
-                            if (state.todayCount > 0) append(" · ${state.todayCount} today")
-                            if (state.overdueCount > 0) append(" · ${state.overdueCount} overdue")
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (state.overdueCount > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                Text("Notes", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
                 IconButton(onClick = { searchOpen = !searchOpen; if (!searchOpen) vm.setQuery("") }) {
                     Icon(Icons.Outlined.Search, contentDescription = "Search notes")
                 }
+            }
+            Row(
+                Modifier.padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                StatPill("${state.openCount} open", MaterialTheme.colorScheme.onSurfaceVariant)
+                if (state.todayCount > 0) StatPill("${state.todayCount} today", MaterialTheme.colorScheme.tertiary)
+                if (state.overdueCount > 0) StatPill("${state.overdueCount} overdue", MaterialTheme.colorScheme.error)
             }
 
             if (state.hasReminders && !notificationsAllowed) {
@@ -195,11 +218,12 @@ fun NotesScreen(vm: NotesViewModel = viewModel(factory = LocalViewModelFactory.c
                 )
             }
 
+            // ---- Filters ----
             Row(
                 Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                    .padding(horizontal = 20.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 NoteFilter.entries.forEach { option ->
@@ -212,9 +236,13 @@ fun NotesScreen(vm: NotesViewModel = viewModel(factory = LocalViewModelFactory.c
                         selected = state.filter == option,
                         onClick = { vm.setFilter(option) },
                         label = { Text(label) },
+                        shape = CircleShape,
+                        border = null,
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
                         ),
                     )
                 }
@@ -226,6 +254,7 @@ fun NotesScreen(vm: NotesViewModel = viewModel(factory = LocalViewModelFactory.c
                 }
             }
 
+            // ---- Board ----
             if (state.notes.isEmpty()) {
                 EmptyState(
                     emoji = if (state.filter == NoteFilter.DONE) "✅" else "📝",
@@ -235,37 +264,57 @@ fun NotesScreen(vm: NotesViewModel = viewModel(factory = LocalViewModelFactory.c
                         state.filter == NoteFilter.DONE -> "Nothing finished yet"
                         state.filter == NoteFilter.MONEY -> "No planned spending"
                         state.filter == NoteFilter.PINNED -> "Nothing pinned"
-                        else -> "No notes yet"
+                        else -> "A clean board"
                     },
                     body = when (state.filter) {
-                        NoteFilter.ALL -> "Tap + for a note, or type “call dentist tomorrow 3pm” on the Home tab."
+                        NoteFilter.ALL -> "Tap New note, or type “call dentist tomorrow 3pm” on the Home tab."
                         NoteFilter.MONEY -> "Add an amount to a note, like “pay plumber $120”, and it counts against your budget until it's done."
                         else -> "Notes that fit this filter will show up here."
                     },
                 )
             } else {
+                val grouped = state.notes.groupBy { sectionFor(it, vm.today) }
+                val showHeaders = state.filter == NoteFilter.ALL || state.filter == NoteFilter.TODAY
                 LazyVerticalStaggeredGrid(
                     columns = StaggeredGridCells.Fixed(2),
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 120.dp),
-                    verticalItemSpacing = 10.dp,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 130.dp),
+                    verticalItemSpacing = 12.dp,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    items(state.notes, key = { it.note.id }) { item ->
-                        NoteCard(
-                            item = item,
-                            today = vm.today,
-                            onClick = { editing = item; editorOpen = true },
-                            onComplete = {
-                                when {
-                                    item.note.done -> vm.reopen(item.note)
-                                    (item.note.amountCents ?: 0) > 0 -> completing = item.note
-                                    else -> vm.complete(item.note, logExpense = false)
-                                }
-                            },
-                            onToggleItem = vm::toggleItem,
-                            modifier = Modifier.animateItem(),
-                        )
+                    Section.entries.forEach { section ->
+                        val notes = grouped[section].orEmpty()
+                        if (notes.isEmpty()) return@forEach
+                        if (showHeaders) {
+                            item(key = "section-${section.name}", span = StaggeredGridItemSpan.FullLine) {
+                                SectionHeader(
+                                    title = section.title,
+                                    count = notes.size,
+                                    color = when (section) {
+                                        Section.OVERDUE -> MaterialTheme.colorScheme.error
+                                        Section.TODAY -> MaterialTheme.colorScheme.tertiary
+                                        Section.PINNED -> MaterialTheme.colorScheme.primary
+                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                )
+                            }
+                        }
+                        items(notes, key = { it.note.id }) { item ->
+                            NoteCard(
+                                item = item,
+                                today = vm.today,
+                                onClick = { editing = item; editorOpen = true },
+                                onComplete = {
+                                    when {
+                                        item.note.done -> vm.reopen(item.note)
+                                        (item.note.amountCents ?: 0) > 0 -> completing = item.note
+                                        else -> vm.complete(item.note, logExpense = false)
+                                    }
+                                },
+                                onToggleItem = vm::toggleItem,
+                                modifier = Modifier.animateItem(),
+                            )
+                        }
                     }
                 }
             }
@@ -281,5 +330,32 @@ fun NotesScreen(vm: NotesViewModel = viewModel(factory = LocalViewModelFactory.c
             onSave = { note, items -> vm.save(note, items); editorOpen = false },
             onDelete = { vm.delete(it); editorOpen = false },
         )
+    }
+}
+
+@Composable
+private fun StatPill(label: String, color: Color) {
+    Text(
+        label,
+        style = MaterialTheme.typography.labelMedium,
+        color = color,
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(color.copy(alpha = 0.12f))
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+    )
+}
+
+@Composable
+private fun SectionHeader(title: String, count: Int, color: Color) {
+    Row(
+        Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 2.dp, start = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(8.dp).clip(CircleShape).background(color))
+        Spacer(Modifier.width(8.dp))
+        Text(title.uppercase(), style = MaterialTheme.typography.labelMedium, color = color)
+        Spacer(Modifier.width(6.dp))
+        Text("$count", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
