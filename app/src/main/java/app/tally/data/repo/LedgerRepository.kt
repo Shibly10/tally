@@ -1,0 +1,153 @@
+package app.tally.data.repo
+
+import androidx.room.withTransaction
+import app.tally.data.db.AppDatabase
+import app.tally.data.model.CategoryEntity
+import app.tally.data.model.MonthlyPlanEntity
+import app.tally.data.model.SubscriptionEntity
+import app.tally.data.model.TransactionEntity
+import app.tally.data.model.TransactionWithCategory
+import app.tally.data.model.TxSource
+import app.tally.data.model.TxType
+import app.tally.domain.BudgetMath
+import app.tally.domain.Dates
+import app.tally.domain.MonthSnapshot
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import java.time.LocalDate
+import java.time.YearMonth
+
+/** The single entry point the UI and the assistant use to read and change the ledger. */
+class LedgerRepository(private val db: AppDatabase) {
+    private val categories = db.categoryDao()
+    private val transactions = db.transactionDao()
+    private val plans = db.planDao()
+    private val subscriptions = db.subscriptionDao()
+
+    // ---- Categories ----
+    fun observeCategories(): Flow<List<CategoryEntity>> = categories.observeAll()
+    suspend fun getCategories(): List<CategoryEntity> = categories.getAll()
+
+    // ---- Transactions ----
+    fun observeMonth(month: YearMonth): Flow<List<TransactionWithCategory>> {
+        val (from, to) = Dates.range(month)
+        return transactions.observeBetween(from, to)
+    }
+
+    fun observeRecent(limit: Int): Flow<List<TransactionWithCategory>> =
+        transactions.observeRecent(limit)
+
+    fun observeTotal(type: TxType, month: YearMonth): Flow<Long> {
+        val (from, to) = Dates.range(month)
+        return transactions.observeTotal(type.name, from, to)
+    }
+
+    suspend fun addTransaction(tx: TransactionEntity): Long = transactions.insert(tx)
+    suspend fun updateTransaction(tx: TransactionEntity) = transactions.update(tx)
+    suspend fun deleteTransaction(tx: TransactionEntity) = transactions.delete(tx)
+
+    // ---- Plans ----
+    fun observePlan(month: YearMonth): Flow<MonthlyPlanEntity?> = plans.observe(Dates.key(month))
+    suspend fun getPlan(month: YearMonth): MonthlyPlanEntity? = plans.get(Dates.key(month))
+    suspend fun savePlan(plan: MonthlyPlanEntity) = plans.upsert(plan)
+
+    // ---- Subscriptions ----
+    fun observeSubscriptions(): Flow<List<SubscriptionEntity>> = subscriptions.observeActive()
+
+    fun observeUpcomingSubscriptions(today: LocalDate, withinDays: Int): Flow<List<SubscriptionEntity>> {
+        val from = today.toEpochDay()
+        val to = from + withinDays
+        return subscriptions.observeActive().map { list ->
+            list.filter { it.nextDueEpochDay in from..to }
+        }
+    }
+
+    suspend fun addSubscription(sub: SubscriptionEntity): Long = subscriptions.insert(sub)
+    suspend fun updateSubscription(sub: SubscriptionEntity) = subscriptions.update(sub)
+    suspend fun deleteSubscription(sub: SubscriptionEntity) = subscriptions.delete(sub)
+
+    /** Logs the charge today and moves the due date forward one cycle. */
+    suspend fun markSubscriptionPaid(sub: SubscriptionEntity, today: LocalDate) {
+        db.withTransaction {
+            transactions.insert(subscriptionCharge(sub, today.toEpochDay()))
+            val due = LocalDate.ofEpochDay(sub.nextDueEpochDay)
+            val next = if (due.isAfter(today)) sub.cycle.next(due) else sub.cycle.next(today)
+            subscriptions.update(sub.copy(nextDueEpochDay = next.toEpochDay()))
+        }
+    }
+
+    /**
+     * Posts an expense for every auto-post subscription whose due date has passed and
+     * advances it, repeating if the app was not opened for several cycles.
+     */
+    suspend fun processDueSubscriptions(today: LocalDate) {
+        val todayDay = today.toEpochDay()
+        val due = subscriptions.getDue(todayDay)
+        if (due.isEmpty()) return
+        db.withTransaction {
+            for (sub in due) {
+                var next = LocalDate.ofEpochDay(sub.nextDueEpochDay)
+                while (!next.isAfter(today)) {
+                    transactions.insert(subscriptionCharge(sub, next.toEpochDay()))
+                    next = sub.cycle.next(next)
+                }
+                subscriptions.update(sub.copy(nextDueEpochDay = next.toEpochDay()))
+            }
+        }
+    }
+
+    private fun subscriptionCharge(sub: SubscriptionEntity, epochDay: Long) = TransactionEntity(
+        amountCents = sub.amountCents,
+        type = TxType.EXPENSE,
+        categoryId = sub.categoryId,
+        title = sub.name,
+        epochDay = epochDay,
+        source = TxSource.SUBSCRIPTION,
+        subscriptionId = sub.id,
+    )
+
+    // ---- Month snapshot (everything the dashboard and the assistant need) ----
+
+    fun observeSnapshot(month: YearMonth, today: LocalDate): Flow<MonthSnapshot> {
+        val previous = month.minusMonths(1)
+        val previousFlow = combine(
+            observePlan(previous),
+            observeTotal(TxType.INCOME, previous),
+            observeTotal(TxType.EXPENSE, previous),
+        ) { plan, income, spent -> Triple(plan, income, spent) }
+
+        return combine(
+            observePlan(month),
+            observeTotal(TxType.INCOME, month),
+            observeTotal(TxType.EXPENSE, month),
+            observeSubscriptions(),
+            previousFlow,
+        ) { plan, income, spent, subs, prev ->
+            val effectivePlan = plan ?: MonthlyPlanEntity(monthKey = Dates.key(month))
+            val rollover = if (effectivePlan.rollover && prev.first != null) {
+                BudgetMath.effectiveBudget(prev.first!!, prev.second, 0) - prev.third
+            } else 0L
+            val (_, monthEnd) = Dates.range(month)
+            // Charges still to come this month. Anything due today or earlier has already
+            // been posted by processDueSubscriptions and is inside `spent`.
+            val upcoming = subs
+                .filter { it.autoPost && it.nextDueEpochDay in (today.toEpochDay() + 1)..monthEnd }
+                .sumOf { it.amountCents }
+            MonthSnapshot(
+                month = month,
+                today = today,
+                plan = effectivePlan,
+                isConfigured = plan != null,
+                incomeCents = income,
+                spentCents = spent,
+                rolloverCents = rollover,
+                upcomingCents = upcoming,
+            )
+        }
+    }
+
+    suspend fun snapshot(month: YearMonth, today: LocalDate): MonthSnapshot =
+        observeSnapshot(month, today).first()
+}

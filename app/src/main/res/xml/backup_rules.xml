@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Used on Android 11 and below. Only the ledger database and app settings are backed up. -->
+<full-backup-content>
+    <include domain="database" path="tally.db" />
+    <include domain="sharedpref" path="tally_settings.xml" />
+</full-backup-content>
