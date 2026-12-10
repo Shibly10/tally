@@ -14,7 +14,7 @@ import java.time.YearMonth
  */
 class LocalAssistant(private val repo: LedgerRepository) {
 
-    suspend fun handle(raw: String, source: TxSource): String {
+    suspend fun handle(raw: String, source: TxSource): AssistantReply {
         val today = LocalDate.now()
         val month = YearMonth.from(today)
 
@@ -23,7 +23,7 @@ class LocalAssistant(private val repo: LedgerRepository) {
                 val categories = repo.getCategories().filter { !it.forIncome }
                 val category = categories.firstOrNull { it.name.equals(intent.categoryHint, ignoreCase = true) }
                     ?: categories.firstOrNull { it.name == "Other" }
-                repo.addTransaction(
+                val id = repo.addTransaction(
                     TransactionEntity(
                         amountCents = intent.cents,
                         type = TxType.EXPENSE,
@@ -34,7 +34,7 @@ class LocalAssistant(private val repo: LedgerRepository) {
                     ),
                 )
                 val snap = repo.snapshot(month, today)
-                buildString {
+                val text = buildString {
                     append("Logged ${Money.format(intent.cents)} for ${intent.title}")
                     category?.let { append(" in ${it.name}") }
                     if (intent.daysAgo == 1L) append(" (yesterday)")
@@ -43,6 +43,7 @@ class LocalAssistant(private val repo: LedgerRepository) {
                         append(" ${Money.format(snap.safeTodayCents)} safe to spend today.")
                     }
                 }
+                AssistantReply(text, undoTransactionId = id)
             }
 
             is QuickIntent.AddIncome -> {
@@ -54,7 +55,7 @@ class LocalAssistant(private val repo: LedgerRepository) {
                     "gift" in lower -> categories.firstOrNull { it.name == "Gift" }
                     else -> null
                 } ?: categories.firstOrNull { it.name == "Other income" }
-                repo.addTransaction(
+                val id = repo.addTransaction(
                     TransactionEntity(
                         amountCents = intent.cents,
                         type = TxType.INCOME,
@@ -65,15 +66,18 @@ class LocalAssistant(private val repo: LedgerRepository) {
                     ),
                 )
                 val snap = repo.snapshot(month, today)
-                "Added ${Money.format(intent.cents)} income (${intent.title}). " +
-                    "${Dates.monthName(month)} so far: ${Money.format(snap.incomeCents)} in, " +
-                    "${Money.format(snap.spentCents)} out."
+                AssistantReply(
+                    "Added ${Money.format(intent.cents)} income (${intent.title}). " +
+                        "${Dates.monthName(month)} so far: ${Money.format(snap.incomeCents)} in, " +
+                        "${Money.format(snap.spentCents)} out.",
+                    undoTransactionId = id,
+                )
             }
 
             is QuickIntent.CanAfford ->
-                repo.snapshot(month, today).verdict(intent.cents, intent.title).message
+                AssistantReply(repo.snapshot(month, today).verdict(intent.cents, intent.title).message)
 
-            QuickIntent.Unknown -> HELP
+            QuickIntent.Unknown -> AssistantReply(HELP)
         }
     }
 

@@ -67,6 +67,9 @@ interface TransactionDao {
 
     @Delete
     suspend fun delete(tx: TransactionEntity)
+
+    @Query("DELETE FROM transactions WHERE id = :id")
+    suspend fun deleteById(id: Long)
 }
 
 @Dao

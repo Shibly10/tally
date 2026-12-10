@@ -47,6 +47,7 @@ class LedgerRepository(private val db: AppDatabase) {
     suspend fun addTransaction(tx: TransactionEntity): Long = transactions.insert(tx)
     suspend fun updateTransaction(tx: TransactionEntity) = transactions.update(tx)
     suspend fun deleteTransaction(tx: TransactionEntity) = transactions.delete(tx)
+    suspend fun deleteTransactionById(id: Long) = transactions.deleteById(id)
 
     // ---- Plans ----
     fun observePlan(month: YearMonth): Flow<MonthlyPlanEntity?> = plans.observe(Dates.key(month))

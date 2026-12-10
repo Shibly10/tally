@@ -1,5 +1,9 @@
 package app.tally.ui.navigation
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -79,6 +83,11 @@ fun TallyNavHost() {
             navController = nav,
             startDestination = Tab.Home.route,
             modifier = Modifier.padding(padding).consumeWindowInsets(padding),
+            // Tabs cross-fade with a small upward drift instead of the default hard cut.
+            enterTransition = { fadeIn(tween(220)) + slideInVertically(tween(260)) { it / 28 } },
+            exitTransition = { fadeOut(tween(140)) },
+            popEnterTransition = { fadeIn(tween(220)) + slideInVertically(tween(260)) { it / 28 } },
+            popExitTransition = { fadeOut(tween(140)) },
         ) {
             composable(Tab.Home.route) {
                 HomeScreen(
@@ -90,7 +99,9 @@ fun TallyNavHost() {
             composable(Tab.Transactions.route) { TransactionsScreen() }
             composable(Tab.Subscriptions.route) { SubscriptionsScreen() }
             composable(Tab.Chat.route) { ChatScreen() }
-            composable(Tab.Settings.route) { SettingsScreen() }
+            composable(Tab.Settings.route) {
+                SettingsScreen(onPlanSaved = { nav.switchTo(Tab.Home) })
+            }
         }
     }
 }

@@ -1,6 +1,11 @@
 package app.tally.ui.home
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,9 +21,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -27,6 +33,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -55,7 +66,16 @@ fun HomeScreen(
     val state by vm.uiState.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(Unit) {
-        vm.messages.collect { snackbar.showSnackbar(it, withDismissAction = true) }
+        vm.replies.collect { reply ->
+            val undoId = reply.undoTransactionId
+            val result = snackbar.showSnackbar(
+                message = reply.text,
+                actionLabel = if (undoId != null) "Undo" else null,
+                withDismissAction = true,
+                duration = SnackbarDuration.Short,
+            )
+            if (result == SnackbarResult.ActionPerformed && undoId != null) vm.undo(undoId)
+        }
     }
 
     Scaffold(
@@ -89,6 +109,7 @@ fun HomeScreen(
                         sub = sub,
                         today = vm.today,
                         emoji = state.categories[sub.categoryId]?.emoji ?: "🔁",
+                        modifier = Modifier.animateItem(),
                     )
                 }
             }
@@ -106,7 +127,9 @@ fun HomeScreen(
                     )
                 }
             } else {
-                items(state.recent, key = { "tx-${it.tx.id}" }) { TransactionRow(it) }
+                items(state.recent, key = { "tx-${it.tx.id}" }) {
+                    TransactionRow(it, modifier = Modifier.animateItem())
+                }
             }
         }
     }
@@ -133,43 +156,81 @@ private fun HomeHeader(today: LocalDate) {
 @Composable
 private fun HeroCard(snapshot: MonthSnapshot, onOpenSettings: () -> Unit) {
     val monthName = Dates.monthName(snapshot.month)
-    Surface(
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainer,
-    ) {
-        if (!snapshot.isConfigured) {
-            Column(Modifier.padding(20.dp)) {
-                Text("No plan for $monthName yet", style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "Set a budget or a savings goal and Tally will tell you what's safe to spend each day.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+    val shape = MaterialTheme.shapes.extraLarge
+    val base = MaterialTheme.colorScheme.surfaceContainer
+
+    if (!snapshot.isConfigured) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(base)
+                .padding(20.dp),
+        ) {
+            Text("No plan for $monthName yet", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Set a budget or a savings goal and Tally will tell you what's safe to spend each day.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(16.dp))
+            Button(onClick = onOpenSettings) { Text("Set up $monthName") }
+        }
+        return
+    }
+
+    val over = snapshot.remainingCents < 0
+    val accent = when {
+        over -> MaterialTheme.colorScheme.error
+        snapshot.progress >= 0.85f -> MaterialTheme.colorScheme.tertiary
+        else -> MaterialTheme.colorScheme.primary
+    }
+
+    // Numbers glide to their new value instead of snapping, so a quick-add feels alive.
+    val animatedSafe by animateFloatAsState(
+        targetValue = snapshot.safeTodayCents.toFloat(),
+        animationSpec = tween(durationMillis = 700, easing = FastOutSlowInEasing),
+        label = "safeToSpend",
+    )
+    val animatedProgress by animateFloatAsState(
+        targetValue = snapshot.progress,
+        animationSpec = tween(durationMillis = 900, easing = FastOutSlowInEasing),
+        label = "monthProgress",
+    )
+
+    val status = buildString {
+        if (over) {
+            append("${Money.format(-snapshot.remainingCents)} over budget")
+        } else {
+            append("${Money.format(snapshot.remainingCents)} left of ${Money.format(snapshot.budgetCents)}")
+        }
+        append(" · ${snapshot.daysLeft} ${if (snapshot.daysLeft == 1) "day" else "days"} to go")
+        if (snapshot.upcomingCents > 0) {
+            append("\n${Money.format(snapshot.upcomingCents)} in subscriptions still due")
+        }
+    }
+
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(base, base, accent.copy(alpha = 0.16f)),
+                    start = Offset.Zero,
+                    end = Offset.Infinite,
+                ),
+            )
+            .drawBehind {
+                // A soft glow in the corner behind the ring.
+                drawCircle(
+                    color = accent.copy(alpha = 0.10f),
+                    radius = size.width * 0.38f,
+                    center = Offset(size.width * 0.86f, size.height * 0.20f),
                 )
-                Spacer(Modifier.height(16.dp))
-                Button(onClick = onOpenSettings) { Text("Set up $monthName") }
-            }
-            return@Surface
-        }
-
-        val over = snapshot.remainingCents < 0
-        val accent = when {
-            over -> MaterialTheme.colorScheme.error
-            snapshot.progress >= 0.85f -> MaterialTheme.colorScheme.tertiary
-            else -> MaterialTheme.colorScheme.primary
-        }
-        val status = buildString {
-            if (over) {
-                append("${Money.format(-snapshot.remainingCents)} over budget")
-            } else {
-                append("${Money.format(snapshot.remainingCents)} left of ${Money.format(snapshot.budgetCents)}")
-            }
-            append(" · ${snapshot.daysLeft} ${if (snapshot.daysLeft == 1) "day" else "days"} to go")
-            if (snapshot.upcomingCents > 0) {
-                append("\n${Money.format(snapshot.upcomingCents)} in subscriptions still due")
-            }
-        }
-
+            },
+    ) {
         Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(
@@ -179,7 +240,7 @@ private fun HeroCard(snapshot: MonthSnapshot, onOpenSettings: () -> Unit) {
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    Money.format(snapshot.safeTodayCents),
+                    Money.format(animatedSafe.roundToInt().toLong()),
                     style = MaterialTheme.typography.displayMedium,
                     color = accent,
                 )
@@ -191,7 +252,12 @@ private fun HeroCard(snapshot: MonthSnapshot, onOpenSettings: () -> Unit) {
                 )
             }
             Spacer(Modifier.width(16.dp))
-            ProgressRing(progress = snapshot.progress, color = accent, modifier = Modifier.size(92.dp)) {
+            ProgressRing(
+                progress = animatedProgress,
+                color = accent,
+                trackColor = Color.White.copy(alpha = 0.08f),
+                modifier = Modifier.size(92.dp),
+            ) {
                 Text(
                     "${(snapshot.progress * 100).roundToInt()}%",
                     style = MaterialTheme.typography.titleSmall,

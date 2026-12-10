@@ -41,6 +41,7 @@ import app.tally.data.model.CategoryEntity
 import app.tally.data.model.SubscriptionEntity
 import app.tally.domain.Money
 import app.tally.ui.components.CategoryPicker
+import app.tally.ui.components.ConfirmDeleteDialog
 import app.tally.ui.components.DateField
 import app.tally.ui.components.MoneyField
 import java.time.LocalDate
@@ -70,8 +71,19 @@ fun SubscriptionEditorSheet(
     var cancelBy by remember { mutableStateOf(initial?.cancelByEpochDay ?: today.toEpochDay()) }
     var note by remember { mutableStateOf(initial?.note ?: "") }
 
+    var confirmDelete by remember { mutableStateOf(false) }
+
     val cents = Money.parse(amount)
     val canSave = cents != null && cents > 0 && name.isNotBlank()
+
+    if (confirmDelete && initial != null) {
+        ConfirmDeleteDialog(
+            title = "Delete ${initial.name}?",
+            body = "Future charges will stop being tracked. Charges already logged stay in your activity.",
+            onConfirm = { confirmDelete = false; onDelete(initial) },
+            onDismiss = { confirmDelete = false },
+        )
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -169,7 +181,7 @@ fun SubscriptionEditorSheet(
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (initial != null) {
                     OutlinedButton(
-                        onClick = { onDelete(initial) },
+                        onClick = { confirmDelete = true },
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
                     ) { Text("Delete") }
                     OutlinedButton(onClick = { onMarkPaid(initial) }) { Text("Paid now") }

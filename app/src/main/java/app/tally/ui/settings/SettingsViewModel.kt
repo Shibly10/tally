@@ -18,6 +18,10 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.YearMonth
 
+/**
+ * Income − Budget = Savings goal. Editing any field keeps the identity true; [mode] records
+ * which of budget / goal the user wants held fixed when income changes later.
+ */
 data class PlanForm(
     val mode: PlanMode = PlanMode.BUDGET,
     val budget: String = "",
@@ -26,9 +30,14 @@ data class PlanForm(
     val rollover: Boolean = false,
     val loaded: Boolean = false,
 ) {
-    /** What the savings mode works out to, for the live preview under the fields. */
-    val derivedBudgetCents: Long
-        get() = (Money.parse(expectedIncome) ?: 0) - (Money.parse(savingsGoal) ?: 0)
+    val incomeCents: Long? get() = Money.parse(expectedIncome)
+    val budgetCents: Long get() = Money.parse(budget) ?: 0
+    val goalCents: Long get() = Money.parse(savingsGoal) ?: 0
+    val isValid: Boolean get() = budgetCents > 0 || goalCents > 0 || (incomeCents ?: 0) > 0
+}
+
+sealed interface SettingsEvent {
+    data object PlanSaved : SettingsEvent
 }
 
 class SettingsViewModel(
@@ -42,8 +51,8 @@ class SettingsViewModel(
 
     val biometricLock: StateFlow<Boolean> = settings.biometricLock
 
-    private val _events = MutableSharedFlow<String>(extraBufferCapacity = 4)
-    val events: SharedFlow<String> = _events.asSharedFlow()
+    private val _events = MutableSharedFlow<SettingsEvent>(extraBufferCapacity = 4)
+    val events: SharedFlow<SettingsEvent> = _events.asSharedFlow()
 
     init {
         viewModelScope.launch {
@@ -59,7 +68,40 @@ class SettingsViewModel(
         }
     }
 
-    fun updateForm(transform: (PlanForm) -> PlanForm) = _form.update(transform)
+    fun onIncomeChange(value: String) = _form.update { f ->
+        val income = Money.parse(value)
+        when {
+            income == null -> f.copy(expectedIncome = value)
+            f.mode == PlanMode.BUDGET -> f.copy(expectedIncome = value, savingsGoal = derived(income - f.budgetCents))
+            else -> f.copy(expectedIncome = value, budget = derived(income - f.goalCents))
+        }
+    }
+
+    fun onBudgetChange(value: String) = _form.update { f ->
+        val income = f.incomeCents
+        val budget = Money.parse(value) ?: 0
+        f.copy(
+            mode = PlanMode.BUDGET,
+            budget = value,
+            savingsGoal = if (income != null) derived(income - budget) else f.savingsGoal,
+        )
+    }
+
+    fun onGoalChange(value: String) = _form.update { f ->
+        val income = f.incomeCents
+        val goal = Money.parse(value) ?: 0
+        f.copy(
+            mode = PlanMode.SAVINGS,
+            savingsGoal = value,
+            budget = if (income != null) derived(income - goal) else f.budget,
+        )
+    }
+
+    fun setMode(mode: PlanMode) = _form.update { it.copy(mode = mode) }
+    fun setRollover(enabled: Boolean) = _form.update { it.copy(rollover = enabled) }
+
+    /** Derived fields never go negative in the UI; the arithmetic still shows the overshoot. */
+    private fun derived(cents: Long): String = if (cents <= 0) "0" else Money.toInput(cents)
 
     fun savePlan() {
         val f = _form.value
@@ -68,13 +110,13 @@ class SettingsViewModel(
                 MonthlyPlanEntity(
                     monthKey = Dates.key(month),
                     mode = f.mode,
-                    budgetCents = Money.parse(f.budget) ?: 0,
-                    savingsGoalCents = Money.parse(f.savingsGoal) ?: 0,
-                    expectedIncomeCents = Money.parse(f.expectedIncome) ?: 0,
+                    budgetCents = f.budgetCents,
+                    savingsGoalCents = f.goalCents,
+                    expectedIncomeCents = f.incomeCents ?: 0,
                     rollover = f.rollover,
                 ),
             )
-            _events.emit("${Dates.monthName(month)} plan saved")
+            _events.emit(SettingsEvent.PlanSaved)
         }
     }
 

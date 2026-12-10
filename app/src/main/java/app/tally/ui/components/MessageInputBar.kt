@@ -23,6 +23,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
@@ -36,9 +38,11 @@ fun MessageInputBar(
     enabled: Boolean = true,
 ) {
     var text by rememberSaveable { mutableStateOf("") }
+    val haptics = LocalHapticFeedback.current
     val submit = {
         val value = text.trim()
         if (value.isNotEmpty() && enabled) {
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
             onSubmit(value)
             text = ""
         }

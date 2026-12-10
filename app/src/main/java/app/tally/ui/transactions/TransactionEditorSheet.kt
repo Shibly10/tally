@@ -36,6 +36,7 @@ import app.tally.data.model.TxSource
 import app.tally.data.model.TxType
 import app.tally.domain.Money
 import app.tally.ui.components.CategoryPicker
+import app.tally.ui.components.ConfirmDeleteDialog
 import app.tally.ui.components.DateField
 import app.tally.ui.components.MoneyField
 
@@ -57,8 +58,19 @@ fun TransactionEditorSheet(
     var epochDay by remember { mutableStateOf(initial?.epochDay ?: defaultEpochDay) }
     var note by remember { mutableStateOf(initial?.note ?: "") }
 
+    var confirmDelete by remember { mutableStateOf(false) }
+
     val cents = Money.parse(amount)
     val canSave = cents != null && cents > 0 && title.isNotBlank()
+
+    if (confirmDelete && initial != null) {
+        ConfirmDeleteDialog(
+            title = "Delete this transaction?",
+            body = "${Money.format(initial.amountCents)} for ${initial.title} will be removed. This can't be undone.",
+            onConfirm = { confirmDelete = false; onDelete(initial) },
+            onDismiss = { confirmDelete = false },
+        )
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -125,7 +137,7 @@ fun TransactionEditorSheet(
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (initial != null) {
                     OutlinedButton(
-                        onClick = { onDelete(initial) },
+                        onClick = { confirmDelete = true },
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
                     ) { Text("Delete") }
                 }

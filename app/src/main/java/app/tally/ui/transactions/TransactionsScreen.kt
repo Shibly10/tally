@@ -100,6 +100,7 @@ fun TransactionsScreen(
                     items(rows, key = { it.tx.id }) { row ->
                         TransactionRow(
                             item = row,
+                            modifier = Modifier.animateItem(),
                             showDate = false,
                             onClick = { editing = row.tx; editorOpen = true },
                         )

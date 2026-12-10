@@ -82,6 +82,7 @@ fun SubscriptionsScreen(
                         sub = sub,
                         today = vm.today,
                         emoji = emojiFor(sub),
+                        modifier = Modifier.animateItem(),
                         onClick = { editing = sub; editorOpen = true },
                     )
                 }

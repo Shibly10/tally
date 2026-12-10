@@ -5,6 +5,7 @@ import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
 import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,8 +19,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,7 +26,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -40,22 +41,31 @@ import app.tally.ui.components.MoneyField
 import app.tally.ui.subscriptions.SwitchRow
 
 @Composable
-fun SettingsScreen(vm: SettingsViewModel = viewModel(factory = LocalViewModelFactory.current)) {
+fun SettingsScreen(
+    onPlanSaved: () -> Unit,
+    vm: SettingsViewModel = viewModel(factory = LocalViewModelFactory.current),
+) {
     val form by vm.form.collectAsStateWithLifecycle()
     val biometricLock by vm.biometricLock.collectAsStateWithLifecycle()
-    val snackbar = remember { SnackbarHostState() }
     val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
     val canUseBiometrics = remember {
         BiometricManager.from(context)
             .canAuthenticate(BIOMETRIC_STRONG or DEVICE_CREDENTIAL) == BiometricManager.BIOMETRIC_SUCCESS
     }
 
-    LaunchedEffect(Unit) { vm.events.collect { snackbar.showSnackbar(it) } }
+    LaunchedEffect(Unit) {
+        vm.events.collect { event ->
+            when (event) {
+                SettingsEvent.PlanSaved -> {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onPlanSaved()
+                }
+            }
+        }
+    }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        snackbarHost = { SnackbarHost(snackbar) },
-    ) { padding ->
+    Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -67,53 +77,69 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel(factory = LocalViewModelFac
             Text("Settings", style = MaterialTheme.typography.headlineMedium)
 
             SettingsCard(title = "${Dates.formatMonth(vm.month)} plan") {
+                Hint("Income − Budget = Savings goal. Fill in any two and the third follows.")
+
+                MoneyField(
+                    value = form.expectedIncome,
+                    onValueChange = vm::onIncomeChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = "Expected income",
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    MoneyField(
+                        value = form.budget,
+                        onValueChange = vm::onBudgetChange,
+                        modifier = Modifier.weight(1f),
+                        label = "Budget",
+                    )
+                    MoneyField(
+                        value = form.savingsGoal,
+                        onValueChange = vm::onGoalChange,
+                        modifier = Modifier.weight(1f),
+                        label = "Savings goal",
+                    )
+                }
+
+                val income = form.incomeCents
+                if (income != null && income > 0 && income - form.budgetCents - form.goalCents != 0L) {
+                    Hint(
+                        "These don't add up: ${Money.format(income)} − ${Money.format(form.budgetCents)} " +
+                            "= ${Money.format(income - form.budgetCents)}, not ${Money.format(form.goalCents)}.",
+                    )
+                }
+
+                Text(
+                    "IF INCOME CHANGES, KEEP",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                     PlanMode.entries.forEachIndexed { index, mode ->
                         SegmentedButton(
                             selected = form.mode == mode,
-                            onClick = { vm.updateForm { it.copy(mode = mode) } },
+                            onClick = { vm.setMode(mode) },
                             shape = SegmentedButtonDefaults.itemShape(index, PlanMode.entries.size),
-                        ) { Text(if (mode == PlanMode.BUDGET) "Budget" else "Savings goal") }
+                        ) { Text(if (mode == PlanMode.BUDGET) "Budget fixed" else "Goal fixed") }
                     }
                 }
-
-                if (form.mode == PlanMode.BUDGET) {
-                    MoneyField(
-                        value = form.budget,
-                        onValueChange = { v -> vm.updateForm { it.copy(budget = v) } },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = "Monthly budget",
-                    )
-                    Hint("Everything you spend this month counts against this number.")
-                } else {
-                    MoneyField(
-                        value = form.expectedIncome,
-                        onValueChange = { v -> vm.updateForm { it.copy(expectedIncome = v) } },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = "Expected income",
-                    )
-                    MoneyField(
-                        value = form.savingsGoal,
-                        onValueChange = { v -> vm.updateForm { it.copy(savingsGoal = v) } },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = "Savings goal",
-                    )
-                    Hint(
-                        "That leaves ${Money.format(form.derivedBudgetCents)} to spend. " +
-                            "If more income than expected comes in, the budget grows with it.",
-                    )
-                }
+                Hint(
+                    if (form.mode == PlanMode.BUDGET) {
+                        "Your budget stays as typed. Extra income goes to savings."
+                    } else {
+                        "Your savings goal stays as typed. Extra income raises the budget."
+                    },
+                )
 
                 SwitchRow(
                     title = "Roll over last month",
                     subtitle = "Carry last month's leftover (or overspend) into this one.",
                     checked = form.rollover,
-                    onCheckedChange = { v -> vm.updateForm { it.copy(rollover = v) } },
+                    onCheckedChange = vm::setRollover,
                 )
 
                 Button(
                     onClick = vm::savePlan,
-                    enabled = form.loaded,
+                    enabled = form.loaded && form.isValid,
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text("Save plan") }
             }
@@ -157,7 +183,7 @@ fun SettingsScreen(vm: SettingsViewModel = viewModel(factory = LocalViewModelFac
 }
 
 @Composable
-private fun SettingsCard(title: String, content: @Composable () -> Unit) {
+internal fun SettingsCard(title: String, content: @Composable () -> Unit) {
     Surface(
         shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.surfaceContainer,
@@ -170,7 +196,7 @@ private fun SettingsCard(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Hint(text: String) {
+internal fun Hint(text: String) {
     Text(
         text,
         style = MaterialTheme.typography.bodySmall,
