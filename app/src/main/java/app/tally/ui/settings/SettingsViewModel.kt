@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import app.tally.ai.ChatTurn
 import app.tally.ai.LlmException
 import app.tally.ai.LlmProviders
+import app.tally.ai.ModelCatalog
 import app.tally.ai.ProviderConfig
 import app.tally.ai.ProviderKind
 import app.tally.ai.Role
@@ -54,15 +55,18 @@ data class AiUiState(
     val usage: UsageSnapshot = UsageSnapshot(YearMonth.now().toString()),
     val testResult: String? = null,
     val testing: Boolean = false,
-    /** Live model ids from the provider, empty until fetched. */
-    val models: List<String> = emptyList(),
+    /** Newest chat model per family, for the dropdown. Empty until fetched. */
+    val recommendedModels: List<String> = emptyList(),
+    /** Every chat-capable id the key can use, for the search dialog. */
+    val allModels: List<String> = emptyList(),
     val loadingModels: Boolean = false,
     val modelsError: String? = null,
 )
 
 private data class ModelList(
     val loading: Boolean = false,
-    val ids: List<String> = emptyList(),
+    val recommended: List<String> = emptyList(),
+    val all: List<String> = emptyList(),
     val error: String? = null,
 )
 
@@ -101,7 +105,8 @@ class SettingsViewModel(
             usage = usage,
             testing = test.first,
             testResult = test.second,
-            models = models.ids,
+            recommendedModels = models.recommended,
+            allModels = models.all,
             loadingModels = models.loading,
             modelsError = models.error,
         )
@@ -200,25 +205,31 @@ class SettingsViewModel(
             val result = runCatching { LlmProviders.create(config).listModels() }
             modelList.value = result.fold(
                 onSuccess = { ids ->
+                    val curated = ModelCatalog.curate(config.kind, ids)
                     if (ids.isNotEmpty() && config.model !in ids) {
-                        settings.setAiModel(config.kind, pickDefault(config.kind, ids))
+                        settings.setAiModel(config.kind, pickDefault(config.kind, curated))
                     }
-                    ModelList(ids = ids, error = if (ids.isEmpty()) "The provider returned no models." else null)
+                    ModelList(
+                        recommended = curated.recommended,
+                        all = curated.all,
+                        error = if (ids.isEmpty()) "The provider returned no models." else null,
+                    )
                 },
                 onFailure = { e -> ModelList(error = (e as? LlmException)?.message ?: "Failed: ${e.message}") },
             )
         }
     }
 
-    /** Prefer a cheap, fast model when the saved one is gone: flash / haiku / mini, else the first. */
-    private fun pickDefault(kind: ProviderKind, ids: List<String>): String {
-        val preferred = when (kind) {
-            ProviderKind.GEMINI -> listOf("flash")
-            ProviderKind.ANTHROPIC -> listOf("opus-5-5", "opus")
-            ProviderKind.OPENAI_COMPATIBLE -> listOf("mini", "gpt")
+    /** When the saved model is gone: the newest flash / opus / mini, else the first recommended. */
+    private fun pickDefault(kind: ProviderKind, curated: ModelCatalog.Curated): String {
+        val needle = when (kind) {
+            ProviderKind.GEMINI -> "flash"
+            ProviderKind.ANTHROPIC -> "opus"
+            ProviderKind.OPENAI_COMPATIBLE -> "mini"
         }
-        return preferred.firstNotNullOfOrNull { needle -> ids.firstOrNull { needle in it && "preview" !in it } }
-            ?: ids.first()
+        return curated.recommended.firstOrNull { needle in it && "lite" !in it }
+            ?: curated.recommended.firstOrNull()
+            ?: curated.all.first()
     }
 
     private fun currentConfig(): ProviderConfig? {

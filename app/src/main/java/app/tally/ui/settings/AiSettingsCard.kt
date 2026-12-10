@@ -1,17 +1,25 @@
 package app.tally.ui.settings
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
@@ -174,11 +182,22 @@ private fun ModelPicker(kind: ProviderKind, state: AiUiState, vm: SettingsViewMo
     val stored = state.settings.modelFor(kind)
     var text by remember(kind) { mutableStateOf(stored) }
     var expanded by remember { mutableStateOf(false) }
+    var showAll by remember { mutableStateOf(false) }
     LaunchedEffect(stored) { text = stored }
+    val hasList = state.recommendedModels.isNotEmpty()
+
+    if (showAll) {
+        ModelSearchDialog(
+            models = state.allModels,
+            current = text,
+            onPick = { id -> text = id; vm.setModel(kind, id); showAll = false },
+            onDismiss = { showAll = false },
+        )
+    }
 
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         ExposedDropdownMenuBox(
-            expanded = expanded && state.models.isNotEmpty(),
+            expanded = expanded && hasList,
             onExpandedChange = { expanded = it },
             modifier = Modifier.weight(1f),
         ) {
@@ -191,17 +210,30 @@ private fun ModelPicker(kind: ProviderKind, state: AiUiState, vm: SettingsViewMo
                 label = { Text("Model") },
                 singleLine = true,
                 trailingIcon = {
-                    if (state.models.isNotEmpty()) ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded)
+                    if (hasList) ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded)
                 },
             )
             ExposedDropdownMenu(
-                expanded = expanded && state.models.isNotEmpty(),
+                expanded = expanded && hasList,
                 onDismissRequest = { expanded = false },
             ) {
-                state.models.forEach { id ->
+                Text(
+                    "RECOMMENDED",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                )
+                state.recommendedModels.forEach { id ->
                     DropdownMenuItem(
                         text = { Text(id) },
                         onClick = { text = id; vm.setModel(kind, id); expanded = false },
+                    )
+                }
+                if (state.allModels.size > state.recommendedModels.size) {
+                    HorizontalDivider()
+                    DropdownMenuItem(
+                        text = { Text("All ${state.allModels.size} models…") },
+                        onClick = { expanded = false; showAll = true },
                     )
                 }
             }
@@ -216,7 +248,59 @@ private fun ModelPicker(kind: ProviderKind, state: AiUiState, vm: SettingsViewMo
     }
     when {
         state.modelsError != null -> Hint(state.modelsError)
-        state.models.isNotEmpty() -> Hint("${state.models.size} models available to this key. Tap the field to choose.")
-        else -> Hint("Save a key and the list of models your key can use appears here.")
+        hasList -> Hint(
+            "Showing the newest model per family. ${state.allModels.size} chat models in total; " +
+                "tap the field, then “All models” to search them.",
+        )
+        state.hasKey -> Hint("Loading the models this key can use…")
+        else -> Hint("Save a ${kind.label} key above and the models it can use will appear here.")
     }
+}
+
+/** Full list with a filter box, for the rare time the recommended few are not enough. */
+@Composable
+private fun ModelSearchDialog(
+    models: List<String>,
+    current: String,
+    onPick: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var query by remember { mutableStateOf("") }
+    val filtered = remember(query, models) {
+        if (query.isBlank()) models else models.filter { it.contains(query.trim(), ignoreCase = true) }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = { Text("All models") },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text("Filter…") },
+                    singleLine = true,
+                )
+                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp).padding(top = 8.dp)) {
+                    items(filtered, key = { it }) { id ->
+                        Text(
+                            id,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (id == current) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onPick(id) }
+                                .padding(vertical = 10.dp),
+                        )
+                    }
+                    if (filtered.isEmpty()) {
+                        item { Hint("Nothing matches “$query”.") }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
 }
