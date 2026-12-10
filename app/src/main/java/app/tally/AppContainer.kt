@@ -2,6 +2,7 @@ package app.tally
 
 import android.content.Context
 import app.tally.data.db.AppDatabase
+import app.tally.data.receipt.ReceiptScanner
 import app.tally.data.repo.LedgerRepository
 import app.tally.data.repo.SecretStore
 import app.tally.data.repo.SettingsStore
@@ -9,6 +10,7 @@ import app.tally.domain.ActionExecutor
 import app.tally.domain.AiAssistant
 import app.tally.domain.Assistant
 import app.tally.domain.LocalAssistant
+import app.tally.domain.ReceiptService
 
 /** Hand-rolled dependency container: no DI framework, nothing to keep the APK light. */
 class AppContainer(context: Context) {
@@ -21,4 +23,7 @@ class AppContainer(context: Context) {
     val localAssistant: LocalAssistant by lazy { LocalAssistant(executor) }
     val aiAssistant: AiAssistant by lazy { AiAssistant(repository, settings, secrets, executor) }
     val assistant: Assistant by lazy { Assistant(localAssistant, aiAssistant) }
+
+    private val receiptScanner: ReceiptScanner by lazy { ReceiptScanner(context.applicationContext) }
+    val receipts: ReceiptService by lazy { ReceiptService(receiptScanner, aiAssistant, repository) }
 }

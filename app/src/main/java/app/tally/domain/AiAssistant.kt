@@ -118,6 +118,54 @@ class AiAssistant(
         }
     }
 
+    /**
+     * Turns OCR text into a receipt draft. The offline parser runs first and fills any field
+     * the model leaves out, so a flaky answer never produces an empty sheet.
+     */
+    suspend fun extractReceipt(ocrText: String, today: LocalDate = LocalDate.now()): ReceiptDraft {
+        val config = currentConfig() ?: throw LlmException("No AI provider configured")
+        val cap = settings.ai.value.monthlyTokenCap
+        if (cap > 0 && settings.usage.value.totalTokens >= cap) {
+            throw LlmException("Monthly token cap reached")
+        }
+        val categories = repo.getCategories().filter { !it.forIncome }.joinToString(", ") { it.name }
+        val system = buildString {
+            appendLine("You read receipts for a personal expense tracker. Currency is USD. Today is ${today}.")
+            appendLine("Respond with ONLY a JSON object, no markdown:")
+            appendLine("""{"merchant":"Store name","total":12.34,"date":"YYYY-MM-DD","category":"one of the list","items":[{"name":"Item","amount":1.99}]}""")
+            appendLine("Rules: total is the final amount paid, not the subtotal. If a field is unreadable use null.")
+            appendLine("Keep item names short. Skip tax, tip, subtotal, change and payment lines from items.")
+            append("Categories: $categories")
+        }
+        val result = LlmProviders.create(config).complete(
+            system,
+            listOf(ChatTurn(Role.USER, ocrText.take(6000))),
+            jsonMode = true,
+        )
+        settings.recordUsage(result.inputTokens, result.outputTokens)
+
+        val fallback = ReceiptParser.parse(ocrText, today)
+        val json = extractJsonObject(result.text) ?: return fallback
+        val items = buildList {
+            val array = json.optJSONArray("items") ?: JSONArray()
+            for (i in 0 until array.length()) {
+                val item = array.optJSONObject(i) ?: continue
+                val name = item.optString("name")
+                if (name.isBlank()) continue
+                add(ReceiptItem(name, Money.parse(item.optString("amount"))))
+            }
+        }
+        return ReceiptDraft(
+            merchant = json.optString("merchant").ifBlank { fallback.merchant },
+            totalCents = Money.parse(json.optString("total")) ?: fallback.totalCents,
+            date = runCatching { LocalDate.parse(json.optString("date")) }.getOrNull() ?: fallback.date,
+            categoryName = json.optString("category").ifBlank { null } ?: fallback.categoryName,
+            items = items.ifEmpty { fallback.items },
+            rawText = ocrText,
+            parsedBy = "ai",
+        )
+    }
+
     private data class Parsed(val reply: String, val actions: List<AssistantAction>)
 
     private fun parse(raw: String): Parsed {

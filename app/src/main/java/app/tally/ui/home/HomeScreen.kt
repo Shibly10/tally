@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
@@ -30,7 +32,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,13 +42,20 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import app.tally.R
 import app.tally.domain.Dates
 import app.tally.domain.Money
 import app.tally.domain.MonthSnapshot
 import app.tally.ui.LocalViewModelFactory
+import app.tally.ui.receipt.ReceiptFlow
+import app.tally.ui.receipt.ReceiptLaunchers
+import app.tally.ui.receipt.ReceiptViewModel
+import app.tally.ui.receipt.ScanMenu
+import app.tally.ui.receipt.rememberReceiptLaunchers
 import app.tally.ui.components.EmptyState
 import app.tally.ui.components.MessageInputBar
 import app.tally.ui.components.ProgressRing
@@ -65,6 +76,10 @@ fun HomeScreen(
 ) {
     val state by vm.uiState.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
+    val receiptVm: ReceiptViewModel = viewModel(factory = LocalViewModelFactory.current)
+    val launchers = rememberReceiptLaunchers(receiptVm)
+    ReceiptFlow(receiptVm)
+    LaunchedEffect(Unit) { receiptVm.saved.collect { snackbar.showSnackbar(it, withDismissAction = true) } }
     LaunchedEffect(Unit) {
         vm.replies.collect { reply ->
             val undoId = reply.undoTransactionId
@@ -87,7 +102,7 @@ fun HomeScreen(
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            item { HomeHeader(vm.today) }
+            item { HomeHeader(vm.today, launchers) }
             state.snapshot?.let { snapshot ->
                 item { HeroCard(snapshot, onOpenSettings) }
                 if (snapshot.isConfigured) item { StatRow(snapshot) }
@@ -136,20 +151,29 @@ fun HomeScreen(
 }
 
 @Composable
-private fun HomeHeader(today: LocalDate) {
+private fun HomeHeader(today: LocalDate, launchers: ReceiptLaunchers) {
     val greeting = when (LocalTime.now().hour) {
         in 5..11 -> "Good morning"
         in 12..16 -> "Good afternoon"
         in 17..21 -> "Good evening"
         else -> "Hello, night owl"
     }
-    Column {
-        Text(
-            Dates.formatLong(today),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(greeting, style = MaterialTheme.typography.headlineMedium)
+    var menuOpen by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                Dates.formatLong(today),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(greeting, style = MaterialTheme.typography.headlineMedium)
+        }
+        Box {
+            FilledTonalIconButton(onClick = { menuOpen = true }) {
+                Icon(painterResource(R.drawable.ic_camera), contentDescription = "Scan a receipt")
+            }
+            ScanMenu(expanded = menuOpen, onDismiss = { menuOpen = false }, launchers = launchers)
+        }
     }
 }
 

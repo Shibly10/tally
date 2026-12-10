@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModelProvider
 import app.tally.AppContainer
 import app.tally.ui.chat.ChatViewModel
 import app.tally.ui.home.HomeViewModel
+import app.tally.ui.receipt.ReceiptViewModel
 import app.tally.ui.settings.SettingsViewModel
 import app.tally.ui.subscriptions.SubscriptionsViewModel
 import app.tally.ui.transactions.TransactionsViewModel
@@ -27,6 +28,8 @@ class TallyViewModelFactory(private val container: AppContainer) : ViewModelProv
             ChatViewModel(container.assistant, container.repository)
         modelClass.isAssignableFrom(SettingsViewModel::class.java) ->
             SettingsViewModel(container.repository, container.settings, container.secrets)
+        modelClass.isAssignableFrom(ReceiptViewModel::class.java) ->
+            ReceiptViewModel(container.receipts, container.repository)
         else -> throw IllegalArgumentException("Unknown ViewModel ${modelClass.name}")
     } as T
 }

@@ -19,6 +19,11 @@ Built for personal use on a Pixel and installed over USB. No Play Store, no fees
   phrases; with an AI provider connected it understands anything, and can log expenses and
   income, answer "can I afford X", set a budget or savings goal, and add subscriptions.
   Every reply that writes to the ledger has a one-tap Undo.
+- **Receipts.** Camera button on Home, or the small camera button on Activity. The system
+  camera takes the photo (no camera permission needed), on-device text recognition reads
+  it, and the AI (or the offline parser without a key) extracts merchant, total, date,
+  category and line items. You check a review sheet before anything is saved. The photo
+  is deleted after reading; the items go into the transaction note.
 - **Settings.** Monthly budget *or* savings goal (same math, two views), rollover, and a
   biometric lock.
 - **Backup.** Android auto backup is enabled for the database and settings, and only when
@@ -33,7 +38,7 @@ phrases answers and parses input; it never computes your numbers.
 |---|---|
 | 1 | Ledger, plan, subscriptions, biometric lock, backup *(done)* |
 | 2 | Pluggable AI providers (Gemini, Anthropic, OpenAI-compatible) with structured actions *(done)* |
-| 3 | Receipt capture: on-device OCR, then the model extracts merchant / total / items |
+| 3 | Receipt capture: on-device OCR, then the model extracts merchant / total / items *(done)* |
 | 4 | Quiet notifications for due subscriptions and periodic budget nudges; home-screen widget |
 | 5 | Recurring-charge detection, CSV export, GitHub release pipeline |
 
@@ -104,6 +109,8 @@ next to it.
 
 - Data is stored in the app's private sandbox, which Android encrypts at rest.
 - Optional biometric / screen-lock gate on launch.
+- Receipt photos never leave the phone: text recognition runs on-device through Google Play
+  services, and only the recognised text is sent to your AI provider, if one is set.
 - The only network use is the AI provider you configure. API keys are encrypted with a
   hardware-backed Android Keystore key and kept in a preferences file that the backup rules
   exclude, so a key never leaves the phone and is never in the repository.

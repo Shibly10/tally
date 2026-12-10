@@ -118,7 +118,7 @@ object QuickParser {
         return words.joinToString(" ").replaceFirstChar { it.uppercase() }
     }
 
-    private fun hintCategory(lower: String): String? =
+    fun hintCategory(lower: String): String? =
         categoryHints.entries.firstOrNull { (_, words) ->
             words.any { lower.contains(it) }
         }?.key

@@ -5,6 +5,13 @@
     <!-- Only used to reach the AI provider the user configures in Settings. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Receipts are photographed by the system camera app, so no camera permission is needed. -->
+    <queries>
+        <intent>
+            <action android:name="android.media.action.IMAGE_CAPTURE" />
+        </intent>
+    </queries>
+
     <application
         android:name=".TallyApp"
         android:allowBackup="true"
@@ -14,6 +21,22 @@
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.Tally">
+
+        <!-- Hands the camera app a private cache file to write the receipt photo into. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
+        <!-- Ask Play services to fetch the OCR model at install time instead of first use. -->
+        <meta-data
+            android:name="com.google.mlkit.vision.DEPENDENCIES"
+            android:value="ocr" />
 
         <activity
             android:name=".MainActivity"
