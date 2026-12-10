@@ -19,10 +19,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
-import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
-import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
-import androidx.compose.foundation.lazy.staggeredgrid.items
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -275,18 +273,16 @@ fun NotesScreen(vm: NotesViewModel = viewModel(factory = LocalViewModelFactory.c
             } else {
                 val grouped = state.notes.groupBy { sectionFor(it, vm.today) }
                 val showHeaders = state.filter == NoteFilter.ALL || state.filter == NoteFilter.TODAY
-                LazyVerticalStaggeredGrid(
-                    columns = StaggeredGridCells.Fixed(2),
+                LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 130.dp),
-                    verticalItemSpacing = 12.dp,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Section.entries.forEach { section ->
                         val notes = grouped[section].orEmpty()
                         if (notes.isEmpty()) return@forEach
                         if (showHeaders) {
-                            item(key = "section-${section.name}", span = StaggeredGridItemSpan.FullLine) {
+                            item(key = "section-${section.name}") {
                                 SectionHeader(
                                     title = section.title,
                                     count = notes.size,
@@ -300,7 +296,7 @@ fun NotesScreen(vm: NotesViewModel = viewModel(factory = LocalViewModelFactory.c
                             }
                         }
                         items(notes, key = { it.note.id }) { item ->
-                            NoteCard(
+                            NoteRow(
                                 item = item,
                                 today = vm.today,
                                 onClick = { editing = item; editorOpen = true },
@@ -349,7 +345,7 @@ private fun StatPill(label: String, color: Color) {
 @Composable
 private fun SectionHeader(title: String, count: Int, color: Color) {
     Row(
-        Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 2.dp, start = 4.dp),
+        Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 4.dp, start = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(8.dp).clip(CircleShape).background(color))
