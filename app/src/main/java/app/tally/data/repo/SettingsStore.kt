@@ -49,6 +49,8 @@ data class NotificationSettings(
     val morningSummary: Boolean = true,
     /** A "Your day" sheet the first time the app opens each day. */
     val dailyBriefing: Boolean = true,
+    /** Timed note reminders ring and show a banner; off makes them as quiet as the rest. */
+    val loudNoteReminders: Boolean = true,
 )
 
 /**
@@ -99,6 +101,11 @@ class SettingsStore(context: Context) {
 
     fun setDailyBriefing(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_DAILY_BRIEFING, enabled).apply()
+        _notifications.value = readNotifications()
+    }
+
+    fun setLoudNoteReminders(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_LOUD_NOTES, enabled).apply()
         _notifications.value = readNotifications()
     }
 
@@ -156,6 +163,7 @@ class SettingsStore(context: Context) {
         checkinEveryDays = prefs.getInt(KEY_CHECKIN_DAYS, 3),
         morningSummary = prefs.getBoolean(KEY_NOTIFY_MORNING, true),
         dailyBriefing = prefs.getBoolean(KEY_DAILY_BRIEFING, true),
+        loudNoteReminders = prefs.getBoolean(KEY_LOUD_NOTES, true),
     )
 
     fun setAiProvider(kind: ProviderKind?) {
@@ -256,6 +264,7 @@ class SettingsStore(context: Context) {
         private const val KEY_DISMISSED = "dismissed_recurring"
         private const val KEY_NOTIFY_MORNING = "notify_morning_summary"
         private const val KEY_DAILY_BRIEFING = "daily_briefing"
+        private const val KEY_LOUD_NOTES = "loud_note_reminders"
         private const val KEY_LAST_MORNING = "last_morning_summary_day"
         private const val KEY_LAST_BRIEFING = "last_briefing_day"
         private const val KEY_TIP_TEXT = "checkin_tip_text"

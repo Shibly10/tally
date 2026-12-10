@@ -72,7 +72,10 @@ class ReminderReceiver : BroadcastReceiver() {
             note.amountCents?.let { if (isNotEmpty()) append(" · "); append(Money.format(it)) }
             if (isEmpty()) append("Tap to open your notes.")
         }
-        val notification = NotificationCompat.Builder(context, Notifications.CHANNEL_REMINDERS)
+        // A reminder at a time you chose gets sound and a banner unless you turned that off;
+        // all-day notes (9am) stay quiet like everything else.
+        val loud = note.dueMinute != null && app.container.settings.notifications.value.loudNoteReminders
+        val builder = NotificationCompat.Builder(context, if (loud) Notifications.CHANNEL_ALERTS else Notifications.CHANNEL_REMINDERS)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(note.title)
             .setContentText(text)
@@ -81,9 +84,13 @@ class ReminderReceiver : BroadcastReceiver() {
             .addAction(0, "Done", done)
             .addAction(0, "Snooze 1h", snooze)
             .setAutoCancel(true)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
-            .setSilent(true)
-            .build()
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+        if (loud) {
+            builder.setPriority(NotificationCompat.PRIORITY_HIGH).setDefaults(NotificationCompat.DEFAULT_ALL)
+        } else {
+            builder.setPriority(NotificationCompat.PRIORITY_LOW).setSilent(true)
+        }
+        val notification = builder.build()
         runCatching { NotificationManagerCompat.from(context).notify(notificationId(noteId), notification) }
     }
 

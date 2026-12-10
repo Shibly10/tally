@@ -42,8 +42,8 @@ fun NotificationsCard(state: NotificationSettings, vm: SettingsViewModel) {
 
     SettingsCard(title = "Notifications") {
         Hint(
-            "Quiet by design: an icon in the status bar and a line in the shade, never a pop-up " +
-                "or a sound. Android's own settings can make either channel louder.",
+            "Subscription notices, the morning summary and check-ins are quiet: an icon in the " +
+                "status bar and a line under Silent in the shade. Only timed note reminders make a sound.",
         )
         if (!granted) {
             Button(
@@ -54,6 +54,13 @@ fun NotificationsCard(state: NotificationSettings, vm: SettingsViewModel) {
             ) { Text("Allow notifications") }
         }
 
+        SwitchRow(
+            title = "Timed note reminders ring",
+            subtitle = "A reminder you set for a time gets sound and a banner. Off keeps it silent in the shade.",
+            checked = state.loudNoteReminders,
+            onCheckedChange = vm::setLoudNoteReminders,
+            enabled = granted,
+        )
         SwitchRow(
             title = "Subscription reminders",
             subtitle = "A few days before each charge, and on cancel-by dates.",

@@ -141,6 +141,7 @@ class SettingsViewModel(
     fun setCheckinEveryDays(days: Int) = settings.setCheckinEveryDays(days)
     fun setMorningSummary(enabled: Boolean) = settings.setMorningSummary(enabled)
     fun setDailyBriefing(enabled: Boolean) = settings.setDailyBriefing(enabled)
+    fun setLoudNoteReminders(enabled: Boolean) = settings.setLoudNoteReminders(enabled)
 
     fun setPrice(model: String, inputText: String, outputText: String) {
         val input = inputText.toDoubleOrNull() ?: return

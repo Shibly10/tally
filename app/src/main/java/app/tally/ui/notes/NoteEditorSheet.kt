@@ -247,7 +247,7 @@ fun NoteEditorSheet(
                     subtitle = when {
                         !notificationsAllowed -> "Tally needs notification permission for this. Switch it on to be asked."
                         dueMinute == null -> "A quiet notification at 9am that day."
-                        else -> "A quiet notification at the time."
+                        else -> "Rings at the time, with Done and Snooze buttons."
                     },
                     checked = remind,
                     onCheckedChange = {

@@ -22,6 +22,8 @@ import app.tally.R
 object Notifications {
     const val CHANNEL_REMINDERS = "reminders"
     const val CHANNEL_INSIGHTS = "insights"
+    /** Timed note reminders: the one kind that should actually get attention. */
+    const val CHANNEL_ALERTS = "note_alerts"
 
     fun ensureChannels(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
@@ -29,6 +31,12 @@ object Notifications {
             NotificationChannel(CHANNEL_REMINDERS, "Subscription reminders", NotificationManager.IMPORTANCE_LOW).apply {
                 description = "A heads-up a few days before a subscription charges, and on cancel-by dates."
                 setShowBadge(false)
+            },
+        )
+        manager.createNotificationChannel(
+            NotificationChannel(CHANNEL_ALERTS, "Note reminders", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Reminders you set on a note for a specific time. Sound and a banner, like an alarm you asked for."
+                setShowBadge(true)
             },
         )
         manager.createNotificationChannel(
