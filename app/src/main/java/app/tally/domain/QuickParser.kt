@@ -1,5 +1,7 @@
 package app.tally.domain
 
+import java.time.LocalDate
+
 /**
  * Turns short natural-language lines into ledger actions without any network call.
  * Phase 2 puts an LLM in front of this; this parser stays as the offline fallback.
@@ -79,17 +81,39 @@ object QuickParser {
         "Subscriptions" to listOf("subscription", "membership", "renewal"),
     )
 
-    /** Words that mean the line is a note even though it contains a number. */
+    /**
+     * Words that mean the line is something to do, not something already spent, even when
+     * it contains a number: intent verbs, deadlines and times of day.
+     */
     private val noteSignals = Regex(
-        """\b(remind|reminder|todo|to do|call|email|text|book|schedule|appointment|meeting|deadline|due|tomorrow|tonight|today at|next week|at \d{1,2}(:\d{2})?\s?(am|pm)|\d{1,2}(:\d{2})?\s?(am|pm))\b""",
+        """\b(remind|reminder|todo|to do|task|note|call|email|text|book|schedule|appointment|meeting|deadline|due|""" +
+            """need to|needs to|have to|has to|must|should|don't forget|dont forget|remember to|""" +
+            """pay|buy|pick up|renew|return|cancel|send|submit|apply|finish|""" +
+            """tomorrow|tonight|today at|later|this week|next week|next month|weekend|by friday|by monday|""" +
+            """before|until|on the \d{1,2}(st|nd|rd|th)?|""" +
+            """at \d{1,2}(:\d{2})?\s?(am|pm)|\d{1,2}(:\d{2})?\s?(am|pm))\b""",
         RegexOption.IGNORE_CASE,
     )
 
-    fun parse(raw: String): QuickIntent {
+    /** Explicit ways to force a note or an expense when the words alone are ambiguous. */
+    private val forceNote = Regex(
+        """^\s*(take a note|make a note|add a note|write a note|new note|note to self|note that|note down|note|todo|to do|task|remind me|reminder)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val forceMoney = Regex("""^\s*(spent|paid|bought|expense|got paid|earned|received|income)\b""", RegexOption.IGNORE_CASE)
+
+    fun parse(raw: String, today: LocalDate = LocalDate.now()): QuickIntent {
         val text = raw.trim().replace(",", "")
         if (text.isEmpty()) return QuickIntent.Unknown
-        // "dentist at 3pm" has a number but is not money; leave it to the note parser.
-        if (noteSignals.containsMatchIn(text) && !text.contains('$')) return QuickIntent.Unknown
+        if (forceNote.containsMatchIn(text)) return QuickIntent.Unknown
+        val forcedMoney = forceMoney.containsMatchIn(text)
+        if (!forcedMoney) {
+            // "dentist at 3pm" or "pay rent 1200 on the 15th" has a number but is not money spent.
+            if (noteSignals.containsMatchIn(text) && !text.contains('$')) return QuickIntent.Unknown
+            // Money already spent cannot be dated in the future; a future date means a plan.
+            val dated = NaturalDate.parse(text, today).date
+            if (dated != null && dated.isAfter(today)) return QuickIntent.Unknown
+        }
         val match = amountRegex.find(text) ?: return QuickIntent.Unknown
         val cents = Money.parse(match.groupValues[1]) ?: return QuickIntent.Unknown
         if (cents <= 0) return QuickIntent.Unknown

@@ -12,7 +12,7 @@ class LocalAssistant(private val executor: ActionExecutor) {
 
     suspend fun handle(raw: String, source: TxSource): AssistantReply {
         val today = LocalDate.now()
-        val action = when (val intent = QuickParser.parse(raw)) {
+        val action = when (val intent = QuickParser.parse(raw, today)) {
             is QuickIntent.AddExpense ->
                 AssistantAction.AddExpense(intent.cents, intent.title, intent.categoryHint, intent.daysAgo)
             is QuickIntent.AddIncome ->
@@ -34,21 +34,25 @@ class LocalAssistant(private val executor: ActionExecutor) {
         }
         val parsed = NaturalDate.parse(trimmed, today)
         if (parsed.title.count { it.isLetter() } < 2) return null
-        // "pay plumber 120 on friday" has an amount but the money parser treated it as an
-        // expense already; here amounts are only picked up when they follow a $ sign.
-        val amount = dollar.find(parsed.title)?.let { Money.parse(it.groupValues[1]) }
-        val title = parsed.title.replace(dollar, "").replace(Regex("""\s+"""), " ").trim()
+        // "pay plumber 120 on friday": a bare number on a note is its planned amount, as long
+        // as it is not part of a time ("at 3") or the day of month the date parser consumed.
+        val amountMatch = dollar.find(parsed.title) ?: bareAmount.find(parsed.title)
+        val amount = amountMatch?.let { Money.parse(it.groupValues[1]) }?.takeIf { it > 0 }
+        val title = (if (amountMatch != null) parsed.title.removeRange(amountMatch.range) else parsed.title)
+            .replace(Regex("""\s+"""), " ").trim().trim('-', ':', ',').trim()
         return AssistantAction.AddNote(
             title = title.ifBlank { parsed.title },
             due = parsed.date,
             minute = parsed.minute,
             remind = parsed.remind || parsed.minute != null,
             amountCents = amount,
+            pinned = parsed.pinned,
         )
     }
 
     private val donePrefix = Regex("""^(done|did|finished|completed|complete|finish|tick|check off)\b[:\s]*""", RegexOption.IGNORE_CASE)
     private val dollar = Regex("""\$\s?(\d{1,6}(?:\.\d{1,2})?)""")
+    private val bareAmount = Regex("""(?<![\w.:])(\d{1,6}(?:\.\d{1,2})?)(?:\s?(?:usd|dollars?|bucks))?(?![\w.:%])""")
 
     companion object {
         const val HELP =

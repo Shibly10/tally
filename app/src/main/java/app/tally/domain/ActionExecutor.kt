@@ -31,6 +31,7 @@ sealed class AssistantAction {
         val amountCents: Long? = null,
         val items: List<String> = emptyList(),
         val repeat: RepeatCycle = RepeatCycle.NONE,
+        val pinned: Boolean = false,
     ) : AssistantAction()
     data class CompleteNote(val query: String) : AssistantAction()
 }
@@ -63,6 +64,7 @@ class ActionExecutor(
                         amountCents = action.amountCents,
                         categoryId = category?.id,
                         repeat = action.repeat,
+                        pinned = action.pinned,
                     ),
                     action.items.filter { it.isNotBlank() }.map { NoteItemEntity(noteId = 0, text = it.trim()) },
                 )
@@ -71,6 +73,7 @@ class ActionExecutor(
                     saved.dueEpochDay?.let { append(" · ${Dates.dueLabel(LocalDate.ofEpochDay(it), saved.dueMinute, today)}") }
                     saved.amountCents?.let { append(" · ${Money.format(it)} earmarked") }
                     if (saved.remind) append(" · reminder on")
+                    if (saved.pinned) append(" · pinned")
                     if (action.items.isNotEmpty()) append(" · ${action.items.size} items")
                     append(".")
                 }

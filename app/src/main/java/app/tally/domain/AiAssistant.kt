@@ -119,10 +119,11 @@ class AiAssistant(
             appendLine("""- {"type":"set_budget","amount":1300}""")
             appendLine("""- {"type":"set_savings_goal","amount":500}""")
             appendLine("""- {"type":"add_subscription","name":"Netflix","amount":15.49,"cycle":"monthly","next_due":"2026-12-20"}""")
-            appendLine("""- {"type":"add_note","title":"Call dentist","body":null,"due":"2026-12-11","time":"15:00","remind":true,"amount":null,"items":[],"repeat":"none"}""")
+            appendLine("""- {"type":"add_note","title":"Call dentist","body":null,"due":"2026-12-11","time":"15:00","remind":true,"amount":null,"items":[],"repeat":"none","pinned":false}""")
             appendLine("""- {"type":"complete_note","title":"dentist"}""")
             appendLine("Notes are sticky notes: tasks, lists (use items), reminders, or planned payments (amount). due/time/amount may be null; repeat is none|daily|weekly|monthly|yearly.")
             appendLine("Use complete_note when the user says they did something that matches an open note.")
+            appendLine("IMPORTANT: add_expense is ONLY for money already spent (past tense: spent, paid, bought). Anything the user still needs to do, pay, buy or remember, or anything with a future date, is add_note, with amount set if a sum is mentioned. 'pay rent 1200 on the 15th' is add_note with amount 1200, not add_expense. 'rent 1200' alone with no verb is ambiguous: ask in the reply with no actions.")
             appendLine("Rules:")
             appendLine("- Use an empty actions list for questions, advice or chit-chat.")
             appendLine("- Never compute totals, remaining amounts or verdicts yourself; the app appends exact figures after your reply. For 'can I afford X' emit can_afford and keep the reply to a few words.")
@@ -257,6 +258,7 @@ class AiAssistant(
                     items = items.filter { it.isNotBlank() },
                     repeat = RepeatCycle.entries.firstOrNull { it.name.equals(item.optString("repeat"), ignoreCase = true) }
                         ?: RepeatCycle.NONE,
+                    pinned = item.optBoolean("pinned", false),
                 )
             }
             "complete_note" -> item.optString("title").takeIf { it.isNotBlank() }?.let { AssistantAction.CompleteNote(it) }
