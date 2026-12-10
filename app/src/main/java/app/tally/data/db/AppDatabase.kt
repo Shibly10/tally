@@ -32,17 +32,17 @@ abstract class AppDatabase : RoomDatabase() {
         fun build(context: Context): AppDatabase =
             Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, NAME)
                 // Single-file journal so Android auto backup captures a consistent database.
-                .setJournalMode(JournalMode.TRUNCATE)
+                .setJournalMode(RoomDatabase.JournalMode.TRUNCATE)
                 .addCallback(SeedCallback)
                 .build()
     }
 
-    private object SeedCallback : Callback() {
+    private object SeedCallback : RoomDatabase.Callback() {
         override fun onCreate(db: SupportSQLiteDatabase) {
             SeedData.categories.forEachIndexed { index, c ->
                 db.execSQL(
                     "INSERT INTO categories (name, emoji, forIncome, sortOrder) VALUES (?, ?, ?, ?)",
-                    arrayOf(c.name, c.emoji, if (c.forIncome) 1 else 0, index),
+                    arrayOf<Any>(c.name, c.emoji, if (c.forIncome) 1 else 0, index),
                 )
             }
         }
