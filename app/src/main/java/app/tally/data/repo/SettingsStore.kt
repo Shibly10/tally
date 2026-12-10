@@ -72,6 +72,24 @@ class SettingsStore(context: Context) {
     private val _notifications = MutableStateFlow(readNotifications())
     val notifications: StateFlow<NotificationSettings> = _notifications
 
+    // ---- Who you are (stays on the phone; never sent to an AI provider) ----
+
+    private val _userName = MutableStateFlow(prefs.getString(KEY_USER_NAME, "").orEmpty())
+    val userName: StateFlow<String> = _userName
+
+    private val _onboardingDone = MutableStateFlow(prefs.getBoolean(KEY_ONBOARDED, false))
+    val onboardingDone: StateFlow<Boolean> = _onboardingDone
+
+    fun setUserName(name: String) {
+        prefs.edit().putString(KEY_USER_NAME, name.trim()).apply()
+        _userName.value = name.trim()
+    }
+
+    fun setOnboardingDone() {
+        prefs.edit().putBoolean(KEY_ONBOARDED, true).apply()
+        _onboardingDone.value = true
+    }
+
     fun setBiometricLock(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_BIOMETRIC, enabled).apply()
         _biometricLock.value = enabled
@@ -265,6 +283,8 @@ class SettingsStore(context: Context) {
         private const val KEY_NOTIFY_MORNING = "notify_morning_summary"
         private const val KEY_DAILY_BRIEFING = "daily_briefing"
         private const val KEY_LOUD_NOTES = "loud_note_reminders"
+        private const val KEY_USER_NAME = "user_name"
+        private const val KEY_ONBOARDED = "onboarding_done"
         private const val KEY_LAST_MORNING = "last_morning_summary_day"
         private const val KEY_LAST_BRIEFING = "last_briefing_day"
         private const val KEY_TIP_TEXT = "checkin_tip_text"

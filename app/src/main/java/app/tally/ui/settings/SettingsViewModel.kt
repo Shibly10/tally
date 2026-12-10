@@ -136,6 +136,10 @@ class SettingsViewModel(
     // ---- Notifications ----
     val notifications: StateFlow<NotificationSettings> = settings.notifications
 
+    // ---- About you ----
+    val userName: StateFlow<String> = settings.userName
+    fun setUserName(name: String) = settings.setUserName(name)
+
     fun setSubscriptionReminders(enabled: Boolean) = settings.setSubscriptionReminders(enabled)
     fun setBudgetCheckins(enabled: Boolean) = settings.setBudgetCheckins(enabled)
     fun setCheckinEveryDays(days: Int) = settings.setCheckinEveryDays(days)

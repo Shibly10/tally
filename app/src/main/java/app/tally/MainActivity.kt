@@ -3,6 +3,7 @@ package app.tally
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -19,11 +20,13 @@ import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import app.tally.ui.LocalViewModelFactory
 import app.tally.ui.TallyViewModelFactory
 import app.tally.ui.lock.LockGate
 import app.tally.ui.lock.LockScreen
 import app.tally.ui.navigation.TallyNavHost
+import app.tally.ui.onboarding.OnboardingScreen
 import app.tally.ui.theme.TallyTheme
 import app.tally.widget.WidgetUpdater
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -48,16 +51,29 @@ class MainActivity : FragmentActivity() {
         if (container.settings.biometricLock.value) locked.value = true
         handleAction(intent)
 
+        // With the lock on, keep the ledger out of screenshots and the recents thumbnail.
+        lifecycleScope.launch {
+            container.settings.biometricLock.collect { enabled ->
+                if (enabled) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            }
+        }
+
         setContent {
             val factory = remember { TallyViewModelFactory(container) }
             CompositionLocalProvider(LocalViewModelFactory provides factory) {
                 TallyTheme {
+                    val onboarded by container.settings.onboardingDone.collectAsStateWithLifecycle()
                     val isLocked by locked.collectAsStateWithLifecycle()
-                    // The lock is an opaque overlay, not a replacement: the screens underneath,
-                    // their view models and any pending activity result (a receipt photo) survive.
-                    Box(Modifier.fillMaxSize()) {
-                        TallyNavHost(container.uiEvents)
-                        if (isLocked) LockScreen(onUnlock = ::showBiometricPrompt)
+                    if (!onboarded) {
+                        OnboardingScreen(onDone = {})
+                    } else {
+                        // The lock is an opaque overlay, not a replacement: the screens underneath,
+                        // their view models and any pending activity result (a receipt photo) survive.
+                        Box(Modifier.fillMaxSize()) {
+                            TallyNavHost(container.uiEvents)
+                            if (isLocked) LockScreen(onUnlock = ::showBiometricPrompt)
+                        }
                     }
                 }
             }
@@ -77,7 +93,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onStart() {
         super.onStart()
-        if (container.settings.biometricLock.value && locked.value) showBiometricPrompt()
+        if (container.settings.biometricLock.value && locked.value && container.settings.onboardingDone.value) showBiometricPrompt()
     }
 
     override fun onStop() {

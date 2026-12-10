@@ -140,7 +140,15 @@ How a message is handled:
 A monthly token cap in Settings stops calls once reached. Usage for the month is shown
 next to it.
 
+## First run
+
+Three short screens: your first name (the only required field), optional monthly income and
+a budget or savings goal, and the biometric lock and notification permission. Everything
+except the name can be skipped and changed later in Settings.
+
 ## Privacy and security
+
+Full write-up in [SECURITY.md](SECURITY.md). In short:
 
 - Data is stored in the app's private sandbox, which Android encrypts at rest.
 - Optional biometric / screen-lock gate on launch.

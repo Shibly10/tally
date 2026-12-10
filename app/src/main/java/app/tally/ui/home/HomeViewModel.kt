@@ -51,6 +51,7 @@ class HomeViewModel(
     val today: LocalDate = LocalDate.now()
     private val month: YearMonth = YearMonth.from(today)
     val isAiConfigured: Boolean get() = ai.isConfigured
+    val userName: StateFlow<String> = settings.userName
 
     private val _replies = MutableSharedFlow<AssistantReply>(extraBufferCapacity = 8)
     val replies: SharedFlow<AssistantReply> = _replies.asSharedFlow()

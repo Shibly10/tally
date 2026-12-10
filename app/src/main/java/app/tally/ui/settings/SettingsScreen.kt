@@ -17,6 +17,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -28,7 +29,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -53,6 +56,7 @@ fun SettingsScreen(
     val biometricLock by vm.biometricLock.collectAsStateWithLifecycle()
     val ai by vm.ai.collectAsStateWithLifecycle()
     val notifications by vm.notifications.collectAsStateWithLifecycle()
+    val userName by vm.userName.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
@@ -95,6 +99,18 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text("Settings", style = MaterialTheme.typography.headlineMedium)
+
+            SettingsCard(title = "About you") {
+                var nameField by remember(userName) { mutableStateOf(userName) }
+                OutlinedTextField(
+                    value = nameField,
+                    onValueChange = { nameField = it.take(40); vm.setUserName(nameField) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Your name") },
+                    singleLine = true,
+                )
+                Hint("Used for greetings only. It stays on this phone.")
+            }
 
             SettingsCard(title = "${Dates.formatMonth(vm.month)} plan") {
                 Hint("Income − Budget = Savings goal. Fill in any two and the third follows.")

@@ -101,6 +101,7 @@ fun HomeScreen(
 ) {
     val state by vm.uiState.collectAsStateWithLifecycle()
     val tipBusy by vm.tipBusy.collectAsStateWithLifecycle()
+    val userName by vm.userName.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val receiptVm: ReceiptViewModel = viewModel(factory = LocalViewModelFactory.current)
     val launchers = rememberReceiptLaunchers(receiptVm)
@@ -141,7 +142,7 @@ fun HomeScreen(
     }
 
     if (state.showBriefing) {
-        BriefingSheet(state = state, today = vm.today, onDismiss = vm::dismissBriefing, onOpenNotes = { vm.dismissBriefing(); onOpenNotes() })
+        BriefingSheet(state = state, today = vm.today, name = userName, onDismiss = vm::dismissBriefing, onOpenNotes = { vm.dismissBriefing(); onOpenNotes() })
     }
 
     Scaffold(
@@ -153,7 +154,7 @@ fun HomeScreen(
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            item { HomeHeader(vm.today, launchers, onOpenSettings) }
+            item { HomeHeader(vm.today, userName, launchers, onOpenSettings) }
             state.snapshot?.let { snapshot ->
                 item { HeroCard(snapshot, onOpenSettings) }
                 if (snapshot.isConfigured) item { StatRow(snapshot) }
@@ -226,13 +227,14 @@ fun HomeScreen(
 }
 
 @Composable
-private fun HomeHeader(today: LocalDate, launchers: ReceiptLaunchers, onOpenSettings: () -> Unit) {
-    val greeting = when (LocalTime.now().hour) {
+private fun HomeHeader(today: LocalDate, name: String, launchers: ReceiptLaunchers, onOpenSettings: () -> Unit) {
+    val base = when (LocalTime.now().hour) {
         in 5..11 -> "Good morning"
         in 12..16 -> "Good afternoon"
         in 17..21 -> "Good evening"
-        else -> "Hello, night owl"
+        else -> "Still up"
     }
+    val greeting = if (name.isBlank()) base else "$base, $name"
     var menuOpen by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
@@ -468,7 +470,7 @@ private fun CheckinCard(
 /** "Your day" on the first open of the day, when there is something on it. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun BriefingSheet(state: HomeUiState, today: LocalDate, onDismiss: () -> Unit, onOpenNotes: () -> Unit) {
+private fun BriefingSheet(state: HomeUiState, today: LocalDate, name: String, onDismiss: () -> Unit, onOpenNotes: () -> Unit) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -476,7 +478,7 @@ private fun BriefingSheet(state: HomeUiState, today: LocalDate, onDismiss: () ->
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp).navigationBarsPadding()) {
             Text(Dates.formatLong(today), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("Your day", style = MaterialTheme.typography.headlineMedium)
+            Text(if (name.isBlank()) "Your day" else "Your day, $name", style = MaterialTheme.typography.headlineMedium)
             Spacer(Modifier.height(12.dp))
             state.snapshot?.takeIf { it.isConfigured }?.let {
                 Text(
