@@ -1,5 +1,7 @@
 package app.tally.ui.notes
 
+import android.Manifest
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -35,6 +37,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -45,6 +48,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -52,6 +56,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import app.tally.R
 import app.tally.data.model.NoteEntity
 import app.tally.data.model.NoteWithItems
+import app.tally.notify.Notifications
 import app.tally.ui.LocalViewModelFactory
 import app.tally.ui.components.EmptyState
 import app.tally.ui.receipt.ReceiptLaunchers
@@ -69,6 +74,14 @@ fun NotesScreen(vm: NotesViewModel = viewModel(factory = LocalViewModelFactory.c
     var searchOpen by remember { mutableStateOf(false) }
     var scanMenu by remember { mutableStateOf(false) }
     var completing by remember { mutableStateOf<NoteEntity?>(null) }
+
+    val context = LocalContext.current
+    var notificationsAllowed by remember { mutableStateOf(Notifications.hasPermission(context)) }
+    val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        notificationsAllowed = granted || Notifications.hasPermission(context)
+    }
+    // Re-check when the screen comes back from the system settings page.
+    LaunchedEffect(editorOpen) { notificationsAllowed = Notifications.hasPermission(context) }
 
     LaunchedEffect(Unit) { vm.events.collect { snackbar.showSnackbar(it, withDismissAction = true) } }
     LaunchedEffect(newNoteRequested) {
@@ -149,6 +162,26 @@ fun NotesScreen(vm: NotesViewModel = viewModel(factory = LocalViewModelFactory.c
                 }
                 IconButton(onClick = { searchOpen = !searchOpen; if (!searchOpen) vm.setQuery("") }) {
                     Icon(Icons.Outlined.Search, contentDescription = "Search notes")
+                }
+            }
+
+            if (state.hasReminders && !notificationsAllowed) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                ) {
+                    Row(Modifier.padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Reminders are set, but notifications are off, so they won't show.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = {
+                            if (Build.VERSION.SDK_INT >= 33) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }) { Text("Allow") }
+                    }
                 }
             }
 

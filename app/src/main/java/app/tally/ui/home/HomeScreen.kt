@@ -1,5 +1,9 @@
 package app.tally.ui.home
 
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -54,6 +58,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -66,6 +71,7 @@ import app.tally.data.model.SubscriptionEntity
 import app.tally.domain.Dates
 import app.tally.domain.Money
 import app.tally.domain.MonthSnapshot
+import app.tally.notify.Notifications
 import app.tally.ui.LocalViewModelFactory
 import app.tally.ui.components.EmptyState
 import app.tally.ui.components.MessageInputBar
@@ -111,6 +117,16 @@ fun HomeScreen(
                 duration = SnackbarDuration.Short,
             )
             if (result == SnackbarResult.ActionPerformed && undoId != null) vm.undo(undoId)
+        }
+    }
+
+    // First visit: ask for notification permission once the plan exists, since reminders,
+    // check-ins and the morning summary all depend on it.
+    val context = LocalContext.current
+    val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    LaunchedEffect(state.snapshot?.isConfigured) {
+        if (state.snapshot?.isConfigured == true && Build.VERSION.SDK_INT >= 33 && !Notifications.hasPermission(context)) {
+            askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
 

@@ -35,6 +35,8 @@ data class NotesUiState(
     val todayCount: Int = 0,
     val overdueCount: Int = 0,
     val doneCount: Int = 0,
+    /** Any open note with a reminder set, so the screen can warn when notifications are off. */
+    val hasReminders: Boolean = false,
 )
 
 class NotesViewModel(
@@ -92,6 +94,7 @@ class NotesViewModel(
             todayCount = active.count { it.note.dueEpochDay == todayDay },
             overdueCount = active.count { it.note.dueEpochDay?.let { d -> d < todayDay } == true },
             doneCount = done.size,
+            hasReminders = active.any { it.note.remind && it.note.dueEpochDay != null },
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NotesUiState())
 

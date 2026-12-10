@@ -1,5 +1,9 @@
 package app.tally.ui.notes
 
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -51,6 +55,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
@@ -61,6 +66,7 @@ import app.tally.data.model.NoteWithItems
 import app.tally.data.model.RepeatCycle
 import app.tally.domain.Dates
 import app.tally.domain.Money
+import app.tally.notify.Notifications
 import app.tally.ui.components.CategoryPicker
 import app.tally.ui.components.ConfirmDeleteDialog
 import app.tally.ui.components.DateField
@@ -97,6 +103,12 @@ fun NoteEditorSheet(
     var newItem by remember { mutableStateOf("") }
     var timePicker by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+
+    val context = LocalContext.current
+    var notificationsAllowed by remember { mutableStateOf(Notifications.hasPermission(context)) }
+    val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        notificationsAllowed = granted || Notifications.hasPermission(context)
+    }
 
     val canSave = title.isNotBlank()
 
@@ -232,9 +244,19 @@ fun NoteEditorSheet(
                 }
                 SwitchRow(
                     title = "Remind me",
-                    subtitle = if (dueMinute == null) "A quiet notification at 9am that day." else "A quiet notification at the time.",
+                    subtitle = when {
+                        !notificationsAllowed -> "Tally needs notification permission for this. Switch it on to be asked."
+                        dueMinute == null -> "A quiet notification at 9am that day."
+                        else -> "A quiet notification at the time."
+                    },
                     checked = remind,
-                    onCheckedChange = { remind = it },
+                    onCheckedChange = {
+                        remind = it
+                        // Ask for the permission at the moment it matters, not in a settings page.
+                        if (it && !notificationsAllowed && Build.VERSION.SDK_INT >= 33) {
+                            askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    },
                 )
                 Text("REPEAT", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
