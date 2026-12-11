@@ -80,7 +80,9 @@ fun MessageInputBar(
                 enabled = enabled,
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                maxLines = 4,
+                // Single line so Enter and the keyboard's Send key both submit. Pasted
+                // multi-line text still arrives whole and is split into entries downstream.
+                singleLine = true,
                 keyboardOptions = KeyboardOptions(
                     capitalization = KeyboardCapitalization.Sentences,
                     imeAction = ImeAction.Send,

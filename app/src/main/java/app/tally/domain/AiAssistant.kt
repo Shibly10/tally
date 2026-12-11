@@ -130,6 +130,7 @@ class AiAssistant(
             appendLine("- Do not restate what was logged; the app says that. Keep the reply under 40 words, warm, no emojis, no markdown.")
             appendLine("- Titles are short and capitalized. cycle is one of weekly, monthly, quarterly, yearly.")
             appendLine("- Only log what the user clearly stated. If an amount is missing, ask for it in the reply with no actions.")
+            appendLine("- A message with several lines is several separate entries: emit one action per line.")
             append("- You are not a financial adviser; keep suggestions practical and tied to the snapshot above.")
         }
     }

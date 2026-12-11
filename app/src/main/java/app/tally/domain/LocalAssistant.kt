@@ -11,6 +11,19 @@ import java.time.LocalDate
 class LocalAssistant(private val executor: ActionExecutor) {
 
     suspend fun handle(raw: String, source: TxSource): AssistantReply {
+        // A pasted list, one entry per line, is handled line by line.
+        val lines = raw.lines().map { it.trim() }.filter { it.isNotBlank() }
+        if (lines.size > 1) {
+            val replies = lines.map { handleLine(it, source) }
+            return AssistantReply(
+                replies.joinToString("\n\n") { it.text },
+                undoTransactionId = replies.firstNotNullOfOrNull { it.undoTransactionId },
+            )
+        }
+        return handleLine(raw, source)
+    }
+
+    private suspend fun handleLine(raw: String, source: TxSource): AssistantReply {
         val today = LocalDate.now()
         val action = when (val intent = QuickParser.parse(raw, today)) {
             is QuickIntent.AddExpense ->

@@ -78,20 +78,17 @@ flowchart LR
     class M math
 ```
 
-<!--
-Screenshots: drop PNGs into docs/screenshots (home, notes, chat, receipt, settings-ai) and
-uncomment this block.
-
 ## Screenshots
 
 <p align="center">
-  <img src="docs/screenshots/home.png" alt="Home: safe to spend today, Today card, check-in" width="19%">
-  <img src="docs/screenshots/notes.png" alt="Notes list with sections and tags" width="19%">
-  <img src="docs/screenshots/chat.png" alt="Chat with tagged replies" width="19%">
-  <img src="docs/screenshots/receipt.png" alt="Receipt review sheet" width="19%">
-  <img src="docs/screenshots/settings-ai.png" alt="AI provider settings" width="19%">
+  <img src="docs/screenshots/home.png" alt="Home: safe to spend today, stat tiles, quick-add and the Today card" width="19%">
+  <img src="docs/screenshots/your-day.png" alt="The Your day sheet on first open: safe to spend and what is due" width="19%">
+  <img src="docs/screenshots/notes.png" alt="Notes list grouped into Today and Upcoming with due times and amounts" width="19%">
+  <img src="docs/screenshots/chat.png" alt="Chat: a month summary and a tagged Yes verdict, with suggestion chips" width="19%">
+  <img src="docs/screenshots/subs.png" alt="Subscriptions with monthly commitment and what is due in the next 7 days" width="19%">
 </p>
--->
+
+<p align="center"><sub>Demo data on a Pixel 7. Offline mode shown; with an AI key the chat understands free-form text.</sub></p>
 
 ## What it does
 
