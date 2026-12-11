@@ -1,3 +1,16 @@
+<p align="center">
+  <img src="docs/banner.svg" alt="Tally: AI-powered expense tracker and sticky notes, private by design" width="100%">
+</p>
+
+<p align="center">
+  <a href="https://github.com/Shibly10/tally/actions/workflows/build.yml"><img src="https://github.com/Shibly10/tally/actions/workflows/build.yml/badge.svg" alt="Build"></a>
+  <img src="https://img.shields.io/badge/platform-Android%2011%2B-3DDC84?logo=android&logoColor=white" alt="Android 11+">
+  <img src="https://img.shields.io/badge/Kotlin-2.1-7F52FF?logo=kotlin&logoColor=white" alt="Kotlin">
+  <img src="https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?logo=jetpackcompose&logoColor=white" alt="Jetpack Compose">
+  <img src="https://img.shields.io/badge/APK-%E2%89%88%205%20MB-5EEAD4" alt="APK size">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-A78BFA" alt="MIT"></a>
+</p>
+
 # Tally
 
 **An AI-powered expense tracker and sticky-note app for Android, private by design.** Tell it
@@ -37,24 +50,71 @@ it's useful to you too.
 8. **Keep it.** Back up the signing key if you built it yourself, place the widget, and export
    CSV from Settings whenever you want your data elsewhere.
 
+## How it works
+
+<p align="center">
+  <img src="docs/flow.svg" alt="You type or photograph; the offline parser or your AI provider turns it into validated actions; the app does the arithmetic" width="100%">
+</p>
+
+```mermaid
+flowchart LR
+    U([You]) -->|"coffee 6.50"<br/>"call dentist tomorrow 3pm"<br/>receipt photo| P
+    subgraph P [Understanding]
+        direction TB
+        O[Offline parser<br/>dates · amounts · intent]
+        A[Your AI provider<br/>Gemini · Anthropic · OpenAI-style]
+    end
+    P -->|validated actions| X[Executor]
+    X --> DB[(Room database<br/>on the phone)]
+    DB --> M[Budget math<br/>safe-to-spend · verdicts]
+    M --> UI[Home · Notes · Chat · Widget<br/>every write has Undo]
+    classDef k fill:#181F28,stroke:#2C3744,color:#E6EAF0
+    classDef ai fill:#28223F,stroke:#2E2552,color:#A78BFA
+    classDef off fill:#15312C,stroke:#0F3F3A,color:#5EEAD4
+    classDef math fill:#3A2E17,stroke:#F5B86B,color:#F5B86B
+    class U,X,DB,UI k
+    class A ai
+    class O off
+    class M math
+```
+
+<!--
+Screenshots: drop PNGs into docs/screenshots (home, notes, chat, receipt, settings-ai) and
+uncomment this block.
+
+## Screenshots
+
+<p align="center">
+  <img src="docs/screenshots/home.png" alt="Home: safe to spend today, Today card, check-in" width="19%">
+  <img src="docs/screenshots/notes.png" alt="Notes list with sections and tags" width="19%">
+  <img src="docs/screenshots/chat.png" alt="Chat with tagged replies" width="19%">
+  <img src="docs/screenshots/receipt.png" alt="Receipt review sheet" width="19%">
+  <img src="docs/screenshots/settings-ai.png" alt="AI provider settings" width="19%">
+</p>
+-->
+
 ## What it does
 
 | | |
 |---|---|
-| **Safe to spend today** | One number on Home: what's left after upcoming subscriptions and planned payments, spread over the days remaining. It animates when you log something. |
-| **Budget or savings goal** | Same arithmetic from two sides. Income − Budget = Savings goal; edit any two and the third follows. |
-| **Quick-add in plain words** | `coffee 6.50`, `got paid 2400`, `can I spend 80 on shoes?`, `call dentist tomorrow 3pm`, `pay rent 1200 on the 15th`. Works offline; understands anything with an AI key. |
-| **Notes that know about money** | Sticky notes with checklists, colours, due times, loud reminders, repeats. A note with an amount is earmarked against the budget until you tick it, and ticking it offers to log the expense. |
-| **Your day** | A Today card with overdue and due notes, a "Your day" sheet on first open, a one-line morning notification, and a budget check-in every few days. |
-| **Receipts** | System camera, on-device text recognition, AI extraction of merchant / total / date / items, a review sheet before saving. Photos are deleted after reading. |
-| **Subscriptions** | Due dates, billing cycles, cancel-by reminders, monthly commitment, automatic posting of charges. Suggests charges that look recurring. |
-| **Chat** | A persisted conversation with the same brain. Replies are tagged by what they did (Logged, Noted, Done, Yes, No) and every write has a one-tap Undo. |
-| **Widget** | Today's safe-to-spend on the home screen. |
-| **Export** | Transactions and subscriptions as CSV through the share sheet. |
+| 💸 **Safe to spend today** | One number on Home: what's left after upcoming subscriptions and planned payments, spread over the days remaining. It animates when you log something. |
+| 🎯 **Budget or savings goal** | Same arithmetic from two sides. Income − Budget = Savings goal; edit any two and the third follows. |
+| ⌨️ **Quick-add in plain words** | `coffee 6.50`, `got paid 2400`, `can I spend 80 on shoes?`, `call dentist tomorrow 3pm`, `pay rent 1200 on the 15th`. Works offline; understands anything with an AI key. |
+| 📝 **Notes that know about money** | Sticky notes with checklists, colours, due times, loud reminders, repeats. A note with an amount is earmarked against the budget until you tick it, and ticking it offers to log the expense. |
+| 🌅 **Your day** | A Today card with overdue and due notes, a "Your day" sheet on first open, a one-line morning notification, and a budget check-in every few days. |
+| 🧾 **Receipts** | System camera, on-device text recognition, AI extraction of merchant / total / date / items, a review sheet before saving. Photos are deleted after reading. |
+| 🔁 **Subscriptions** | Due dates, billing cycles, cancel-by reminders, monthly commitment, automatic posting of charges. Suggests charges that look recurring. |
+| 💬 **Chat** | A persisted conversation with the same brain. Replies are tagged by what they did (Logged, Noted, Done, Yes, No) and every write has a one-tap Undo. |
+| 📱 **Widget** | Today's safe-to-spend on the home screen. |
+| 📤 **Export** | Transactions and subscriptions as CSV through the share sheet. |
 
 Dark-first Material 3 design, about 5 MB installed.
 
 ## Principles
+
+| 🔢 | 📵 | 🔑 | 🪶 |
+|:--:|:--:|:--:|:--:|
+| **The arithmetic is code** | **Everything stays on the phone** | **Bring your own key** | **Light** |
 
 1. **The arithmetic is code.** Safe-to-spend, affordability verdicts and check-in text come
    from [`BudgetMath.kt`](app/src/main/java/app/tally/domain/BudgetMath.kt). The model only
