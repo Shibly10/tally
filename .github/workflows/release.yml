@@ -43,7 +43,7 @@ jobs:
           } > keystore.properties
 
       - name: Build release APK
-        run: ./gradlew assembleRelease --no-daemon
+        run: chmod +x gradlew && ./gradlew assembleRelease --no-daemon
 
       - name: Attach APK to the GitHub Release
         uses: softprops/action-gh-release@v2
