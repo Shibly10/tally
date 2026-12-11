@@ -58,7 +58,7 @@ it's useful to you too.
 
 ```mermaid
 flowchart LR
-    U([You]) -->|"coffee 6.50"<br/>"call dentist tomorrow 3pm"<br/>receipt photo| P
+    U([You]) -->|coffee 6.50<br/>call dentist tomorrow 3pm<br/>receipt photo| P
     subgraph P [Understanding]
         direction TB
         O[Offline parser<br/>dates · amounts · intent]
