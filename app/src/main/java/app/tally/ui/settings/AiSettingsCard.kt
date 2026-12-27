@@ -182,9 +182,9 @@ private fun UsageAndCost(kind: ProviderKind, state: AiUiState, vm: SettingsViewM
 
     val costLine = when {
         usage.calls == 0 -> "No AI calls yet this month."
-        usage.estimatedCostCents == null -> "Set the prices below to see the cost."
-        usage.costIsPartial -> "About ${Money.format(usage.estimatedCostCents!!)} this month (some calls used a model with no price set)."
-        else -> "About ${Money.format(usage.estimatedCostCents!!)} this month."
+        usage.estimatedCostDollars == null -> "Set the prices below to see the cost."
+        usage.costIsPartial -> "About ${Money.formatPrecise(usage.estimatedCostDollars!!)} this month (some calls used a model with no price set)."
+        else -> "About ${Money.formatPrecise(usage.estimatedCostDollars!!)} this month."
     }
     Text(
         "THIS MONTH",
@@ -201,7 +201,7 @@ private fun UsageAndCost(kind: ProviderKind, state: AiUiState, vm: SettingsViewM
         usage.perModel.forEach { m ->
             Hint(
                 "${m.model}: ${m.inputTokens} in / ${m.outputTokens} out" +
-                    (m.costCents?.let { " ≈ ${Money.format(it)}" } ?: " (no price)"),
+                    (m.costDollars?.let { " ≈ ${Money.formatPrecise(it)}" } ?: " (no price)"),
             )
         }
     }

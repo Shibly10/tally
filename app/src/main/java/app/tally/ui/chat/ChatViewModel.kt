@@ -52,7 +52,7 @@ class ChatViewModel(
         .map { usage ->
             when {
                 !assistant.isAiConfigured -> "Offline"
-                usage.estimatedCostCents != null -> "AI · ${Money.format(usage.estimatedCostCents!!)}"
+                usage.estimatedCostDollars != null -> "AI · ${Money.formatPrecise(usage.estimatedCostDollars!!)}"
                 else -> "AI on"
             }
         }

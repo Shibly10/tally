@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModelProvider
 import app.tally.AppContainer
 import app.tally.ui.chat.ChatViewModel
 import app.tally.ui.home.HomeViewModel
+import app.tally.ui.insights.InsightsViewModel
 import app.tally.ui.notes.NotesViewModel
 import app.tally.ui.onboarding.OnboardingViewModel
 import app.tally.ui.receipt.ReceiptViewModel
@@ -32,6 +33,8 @@ class TallyViewModelFactory(private val container: AppContainer) : ViewModelProv
             SubscriptionsViewModel(container.repository, container.settings)
         modelClass.isAssignableFrom(ChatViewModel::class.java) ->
             ChatViewModel(container.assistant, container.repository, container.settings)
+        modelClass.isAssignableFrom(InsightsViewModel::class.java) ->
+            InsightsViewModel(container.repository)
         modelClass.isAssignableFrom(SettingsViewModel::class.java) ->
             SettingsViewModel(container.repository, container.settings, container.secrets, container.exporter, container.reminders)
         modelClass.isAssignableFrom(ReceiptViewModel::class.java) ->

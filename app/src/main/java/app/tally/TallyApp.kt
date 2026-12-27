@@ -31,6 +31,7 @@ class TallyApp : Application() {
         // Post any subscription charges that came due while the app was closed, then refresh
         // the widget. The worker does the same a few times a day without the app opening.
         appScope.launch {
+            runCatching { container.repository.ensurePlan(java.time.YearMonth.now()) }
             runCatching { container.repository.processDueSubscriptions(LocalDate.now()) }
             runCatching { WidgetUpdater.updateAll(this@TallyApp) }
         }

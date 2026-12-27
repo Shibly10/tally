@@ -25,6 +25,10 @@ class LocalAssistant(private val executor: ActionExecutor) {
 
     private suspend fun handleLine(raw: String, source: TxSource): AssistantReply {
         val today = LocalDate.now()
+        subscriptionAction(raw, today)?.let { action ->
+            val outcome = executor.execute(action, source, today)
+            return AssistantReply(outcome.text, outcome.undoTransactionId)
+        }
         val action = when (val intent = QuickParser.parse(raw, today)) {
             is QuickIntent.AddExpense ->
                 AssistantAction.AddExpense(intent.cents, intent.title, intent.categoryHint, intent.daysAgo)
@@ -36,6 +40,23 @@ class LocalAssistant(private val executor: ActionExecutor) {
         }
         val outcome = executor.execute(action, source, today)
         return AssistantReply(outcome.text, outcome.undoTransactionId)
+    }
+
+    /**
+     * "netflix 15.49 monthly" adds a subscription; "cancel netflix" removes one. A remove
+     * line only counts when it says "subscription" or names one you actually have, so
+     * "cancel dentist appointment" still becomes a note.
+     */
+    private suspend fun subscriptionAction(raw: String, today: LocalDate): AssistantAction? {
+        SubscriptionParser.parseRemove(raw)?.let { remove ->
+            if (remove.explicit || executor.findSubscription(remove.name) != null) {
+                return AssistantAction.RemoveSubscription(remove.name)
+            }
+        }
+        SubscriptionParser.parseAdd(raw, today)?.let { add ->
+            return AssistantAction.AddSubscription(add.name, add.cents, add.cycle, add.nextDue ?: add.cycle.next(today))
+        }
+        return null
     }
 
     /** "done dentist" completes a note; a question gets a summary; anything else becomes a note. */
@@ -79,6 +100,8 @@ class LocalAssistant(private val executor: ActionExecutor) {
                 "• got paid 2400\n" +
                 "• can I spend 80 on shoes?\n" +
                 "• call dentist tomorrow 3pm\n" +
-                "• done dentist"
+                "• done dentist\n" +
+                "• netflix 15.49 monthly\n" +
+                "• cancel netflix"
     }
 }

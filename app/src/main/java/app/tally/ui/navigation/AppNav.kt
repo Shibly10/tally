@@ -34,6 +34,7 @@ import androidx.navigation.compose.rememberNavController
 import app.tally.ui.UiEvents
 import app.tally.ui.chat.ChatScreen
 import app.tally.ui.home.HomeScreen
+import app.tally.ui.insights.InsightsScreen
 import app.tally.ui.notes.NotesScreen
 import app.tally.ui.settings.SettingsScreen
 import app.tally.ui.subscriptions.SubscriptionsScreen
@@ -49,6 +50,7 @@ enum class Tab(val route: String, val label: String, val icon: ImageVector) {
 }
 
 const val SETTINGS_ROUTE = "settings"
+const val INSIGHTS_ROUTE = "insights"
 
 private fun NavHostController.switchTo(route: String) {
     navigate(route) {
@@ -110,9 +112,15 @@ fun TallyNavHost(uiEvents: UiEvents) {
                     onOpenSubscriptions = { nav.switchTo(Tab.Subscriptions.route) },
                     onOpenTransactions = { nav.switchTo(Tab.Transactions.route) },
                     onOpenNotes = { nav.switchTo(Tab.Notes.route) },
+                    onOpenInsights = { nav.navigate(INSIGHTS_ROUTE) { launchSingleTop = true } },
                 )
             }
-            composable(Tab.Transactions.route) { TransactionsScreen() }
+            composable(Tab.Transactions.route) {
+                TransactionsScreen(onOpenInsights = { nav.navigate(INSIGHTS_ROUTE) { launchSingleTop = true } })
+            }
+            composable(INSIGHTS_ROUTE) {
+                InsightsScreen(onBack = { nav.popBackStack() })
+            }
             composable(Tab.Subscriptions.route) { SubscriptionsScreen() }
             composable(Tab.Notes.route) { NotesScreen() }
             composable(Tab.Chat.route) { ChatScreen() }

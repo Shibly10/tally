@@ -62,6 +62,12 @@ interface TransactionDao {
     fun observeTotal(type: String, from: Long, to: Long): Flow<Long>
 
     @Query(
+        "SELECT COALESCE(SUM(amountCents), 0) FROM transactions " +
+            "WHERE type = :type AND epochDay BETWEEN :from AND :to"
+    )
+    suspend fun total(type: String, from: Long, to: Long): Long
+
+    @Query(
         "SELECT categoryId, SUM(amountCents) AS total FROM transactions " +
             "WHERE type = 'EXPENSE' AND epochDay BETWEEN :from AND :to GROUP BY categoryId"
     )
@@ -93,6 +99,16 @@ interface PlanDao {
 
     @Upsert
     suspend fun upsert(plan: MonthlyPlanEntity)
+
+    /**
+     * A number that changes whenever any transaction or plan changes. Room re-runs it on
+     * every write to either table, which is what the month-to-month carry needs to stay live.
+     */
+    @Query(
+        "SELECT (SELECT COUNT(*) + COALESCE(SUM(amountCents), 0) FROM transactions) + " +
+            "(SELECT COUNT(*) + COALESCE(SUM(budgetCents + savingsGoalCents + expectedIncomeCents + rollover + LENGTH(mode)), 0) FROM monthly_plans)"
+    )
+    fun observeLedgerVersion(): Flow<Long>
 }
 
 @Dao

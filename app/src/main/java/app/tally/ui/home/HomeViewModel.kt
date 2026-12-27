@@ -13,8 +13,10 @@ import app.tally.data.repo.SettingsStore
 import app.tally.domain.AiAssistant
 import app.tally.domain.Assistant
 import app.tally.domain.AssistantReply
+import app.tally.domain.CategoryShare
 import app.tally.domain.MonthSnapshot
 import app.tally.domain.NotesService
+import app.tally.domain.SpendingAnalysis
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -39,6 +41,8 @@ data class HomeUiState(
     /** Latest AI tip and the epoch day it was written. */
     val checkinTip: Pair<String, Long>? = null,
     val showBriefing: Boolean = false,
+    /** This month's spending by category, largest first, for the "Where it went" card. */
+    val categoryShares: List<CategoryShare> = emptyList(),
 )
 
 class HomeViewModel(
@@ -65,7 +69,8 @@ class HomeViewModel(
         repo.observeUpcomingSubscriptions(today, withinDays = 7),
         repo.observeRecent(limit = 6),
         repo.observeCategories(),
-    ) { snapshot, upcoming, recent, categories -> Ledger(snapshot, upcoming, recent, categories) }
+        repo.observeMonth(month),
+    ) { snapshot, upcoming, recent, categories, monthRows -> Ledger(snapshot, upcoming, recent, categories, monthRows) }
 
     val uiState: StateFlow<HomeUiState> = combine(
         ledger,
@@ -88,6 +93,7 @@ class HomeViewModel(
             chargesToday = charges,
             checkinTip = tip,
             showBriefing = prefs.dailyBriefing && !dismissed && (due.isNotEmpty() || charges.isNotEmpty()),
+            categoryShares = SpendingAnalysis.byCategory(ledger.monthRows),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 
@@ -138,5 +144,6 @@ class HomeViewModel(
         val upcoming: List<SubscriptionEntity>,
         val recent: List<TransactionWithCategory>,
         val categories: List<CategoryEntity>,
+        val monthRows: List<TransactionWithCategory>,
     )
 }

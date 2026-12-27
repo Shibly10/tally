@@ -20,6 +20,7 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.SnackbarHost
@@ -56,6 +57,7 @@ import java.time.YearMonth
 
 @Composable
 fun TransactionsScreen(
+    onOpenInsights: () -> Unit = {},
     vm: TransactionsViewModel = viewModel(factory = LocalViewModelFactory.current),
 ) {
     val state by vm.uiState.collectAsStateWithLifecycle()
@@ -107,6 +109,12 @@ fun TransactionsScreen(
                         Modifier.weight(1f),
                         accent = if (net < 0) MaterialTheme.colorScheme.error else null,
                     )
+                }
+                if (state.expenseCents > 0) {
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedButton(onClick = onOpenInsights, modifier = Modifier.fillMaxWidth()) {
+                        Text("See where it went")
+                    }
                 }
                 Spacer(Modifier.height(8.dp))
             }

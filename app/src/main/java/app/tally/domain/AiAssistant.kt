@@ -72,7 +72,7 @@ class AiAssistant(
         val categories = repo.getCategories()
         val expenseCategories = categories.filter { !it.forIncome }.joinToString(", ") { it.name }
         val recent = repo.observeRecent(8).first()
-        val upcoming = repo.observeUpcomingSubscriptions(today, 14).first()
+        val allSubs = repo.allSubscriptions()
 
         return buildString {
             appendLine("You are Tally, a budgeting assistant inside a private personal-finance app. Currency is USD.")
@@ -81,6 +81,8 @@ class AiAssistant(
             appendLine("LEDGER SNAPSHOT (${Dates.formatMonth(month)}):")
             if (snap.isConfigured) {
                 appendLine("- budget ${Money.format(snap.budgetCents)}, spent ${Money.format(snap.spentCents)}, remaining ${Money.format(snap.remainingCents)}")
+                if (snap.rolloverCents < 0) appendLine("- the budget already absorbs ${Money.format(-snap.rolloverCents)} overspent last month")
+                if (snap.rolloverCents > 0) appendLine("- the budget includes ${Money.format(snap.rolloverCents)} left over from last month")
                 appendLine("- safe to spend today ${Money.format(snap.safeTodayCents)}, ${snap.daysLeft} days left, daily pace ${Money.format(snap.dailyPaceCents)}")
                 if (snap.upcomingCents > 0) appendLine("- subscriptions still due this month ${Money.format(snap.upcomingCents)}")
             } else {
@@ -92,10 +94,12 @@ class AiAssistant(
                     "${it.tx.title} ${Money.formatSigned(it.tx.amountCents, it.tx.type)} (${Dates.formatShort(LocalDate.ofEpochDay(it.tx.epochDay))})"
                 })
             }
-            if (upcoming.isNotEmpty()) {
-                appendLine("- upcoming subscriptions: " + upcoming.joinToString("; ") {
-                    "${it.name} ${Money.format(it.amountCents)} on ${Dates.formatShort(LocalDate.ofEpochDay(it.nextDueEpochDay))}"
+            if (allSubs.isNotEmpty()) {
+                appendLine("- subscriptions: " + allSubs.joinToString("; ") {
+                    "${it.name} ${Money.format(it.amountCents)} ${it.cycle.label.lowercase()}, next ${Dates.formatShort(LocalDate.ofEpochDay(it.nextDueEpochDay))}"
                 })
+            } else {
+                appendLine("- subscriptions: none")
             }
             val openNotes = repo.activeNotes().take(12)
             if (openNotes.isNotEmpty()) {
@@ -119,12 +123,15 @@ class AiAssistant(
             appendLine("""- {"type":"set_budget","amount":1300}""")
             appendLine("""- {"type":"set_savings_goal","amount":500}""")
             appendLine("""- {"type":"add_subscription","name":"Netflix","amount":15.49,"cycle":"monthly","next_due":"2026-12-20"}""")
+            appendLine("""- {"type":"remove_subscription","name":"Netflix"}""")
             appendLine("""- {"type":"add_note","title":"Call dentist","body":null,"due":"2026-12-11","time":"15:00","remind":true,"amount":null,"items":[],"repeat":"none","pinned":false}""")
             appendLine("""- {"type":"complete_note","title":"dentist"}""")
             appendLine("Notes are sticky notes: tasks, lists (use items), reminders, or planned payments (amount). due/time/amount may be null; repeat is none|daily|weekly|monthly|yearly.")
             appendLine("Use complete_note when the user says they did something that matches an open note.")
             appendLine("IMPORTANT: add_expense is ONLY for money already spent (past tense: spent, paid, bought). Anything the user still needs to do, pay, buy or remember, or anything with a future date, is add_note, with amount set if a sum is mentioned. 'pay rent 1200 on the 15th' is add_note with amount 1200, not add_expense. 'rent 1200' alone with no verb is ambiguous: ask in the reply with no actions.")
+            appendLine("Use remove_subscription when the user wants to cancel, remove, delete or stop a subscription; use the name from the subscriptions list. If next_due is unknown for add_subscription, omit it.")
             appendLine("Rules:")
+            appendLine("- NEVER say you added, removed, cancelled, logged or changed anything unless you emit the matching action. The app confirms what actually happened after your reply, so your reply should not claim results.")
             appendLine("- Use an empty actions list for questions, advice or chit-chat.")
             appendLine("- Never compute totals, remaining amounts or verdicts yourself; the app appends exact figures after your reply. For 'can I afford X' emit can_afford and keep the reply to a few words.")
             appendLine("- Do not restate what was logged; the app says that. Keep the reply under 40 words, warm, no emojis, no markdown.")
@@ -238,10 +245,12 @@ class AiAssistant(
             "add_subscription" -> {
                 val cycle = BillingCycle.entries.firstOrNull { it.name.equals(item.optString("cycle"), ignoreCase = true) }
                     ?: BillingCycle.MONTHLY
-                val nextDue = runCatching { LocalDate.parse(item.optString("next_due")) }.getOrDefault(LocalDate.now())
+                val nextDue = runCatching { LocalDate.parse(item.optString("next_due")) }.getOrNull()
+                    ?: cycle.next(LocalDate.now())
                 val name = item.optString("name")
                 if (cents > 0 && name.isNotBlank()) AssistantAction.AddSubscription(name, cents, cycle, nextDue) else null
             }
+            "remove_subscription" -> item.optString("name").takeIf { it.isNotBlank() }?.let { AssistantAction.RemoveSubscription(it) }
             "add_note" -> {
                 val title = item.optString("title")
                 if (title.isBlank()) return null

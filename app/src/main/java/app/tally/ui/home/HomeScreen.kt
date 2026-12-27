@@ -68,9 +68,12 @@ import app.tally.R
 import app.tally.data.model.NoteEntity
 import app.tally.data.model.NoteWithItems
 import app.tally.data.model.SubscriptionEntity
+import app.tally.domain.CategoryShare
 import app.tally.domain.Dates
 import app.tally.domain.Money
 import app.tally.domain.MonthSnapshot
+import app.tally.ui.insights.CategoryPalette
+import app.tally.ui.insights.StackedBar
 import app.tally.notify.Notifications
 import app.tally.ui.LocalViewModelFactory
 import app.tally.ui.components.EmptyState
@@ -97,6 +100,7 @@ fun HomeScreen(
     onOpenSubscriptions: () -> Unit,
     onOpenTransactions: () -> Unit,
     onOpenNotes: () -> Unit,
+    onOpenInsights: () -> Unit = {},
     vm: HomeViewModel = viewModel(factory = LocalViewModelFactory.current),
 ) {
     val state by vm.uiState.collectAsStateWithLifecycle()
@@ -188,6 +192,9 @@ fun HomeScreen(
                         onNewTip = vm::requestTip,
                     )
                 }
+            }
+            if (state.categoryShares.isNotEmpty()) {
+                item { WhereItWentCard(state.categoryShares, onOpenInsights) }
             }
             if (state.upcoming.isNotEmpty()) {
                 item {
@@ -337,6 +344,21 @@ private fun HeroCard(snapshot: MonthSnapshot, onOpenSettings: () -> Unit) {
                 Text(Money.format(animatedSafe.roundToInt().toLong()), style = MaterialTheme.typography.displayMedium, color = accent)
                 Spacer(Modifier.height(6.dp))
                 Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (snapshot.rolloverCents != 0L) {
+                    Spacer(Modifier.height(8.dp))
+                    val overspent = snapshot.rolloverCents < 0
+                    val pillColor = if (overspent) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                    Text(
+                        if (overspent) "−${Money.format(-snapshot.rolloverCents)} overspent in ${snapshot.previousMonthName}"
+                        else "+${Money.format(snapshot.rolloverCents)} carried from ${snapshot.previousMonthName}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = pillColor,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(pillColor.copy(alpha = 0.14f))
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                }
             }
             Spacer(Modifier.width(16.dp))
             ProgressRing(
@@ -362,6 +384,52 @@ private fun StatRow(snapshot: MonthSnapshot) {
             Modifier.weight(1f),
             accent = if (snapshot.remainingCents < 0) MaterialTheme.colorScheme.error else null,
         )
+    }
+}
+
+/** This month by category: a split bar and the top three, opening the full Insights page. */
+@Composable
+private fun WhereItWentCard(shares: List<CategoryShare>, onOpenInsights: () -> Unit) {
+    Surface(
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        onClick = onOpenInsights,
+    ) {
+        Column(Modifier.padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 12.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "WHERE IT WENT",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = onOpenInsights) { Text("Insights") }
+            }
+            Box(Modifier.padding(end = 8.dp)) { StackedBar(shares) }
+            Spacer(Modifier.height(12.dp))
+            shares.take(3).forEach { share ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 5.dp, horizontal = 0.dp).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(10.dp).clip(CircleShape).background(CategoryPalette.color(share.colorIndex)))
+                    Spacer(Modifier.width(10.dp))
+                    Text("${share.emoji}  ${share.name}", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    Text(
+                        "${(share.share * 100).toInt()}%",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Text(Money.format(share.cents), style = MaterialTheme.typography.titleSmall)
+                }
+            }
+            if (shares.size > 3) {
+                Text(
+                    "+${shares.size - 3} more categories",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+        }
     }
 }
 

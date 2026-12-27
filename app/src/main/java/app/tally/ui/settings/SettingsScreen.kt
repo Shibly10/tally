@@ -57,6 +57,7 @@ fun SettingsScreen(
     val ai by vm.ai.collectAsStateWithLifecycle()
     val notifications by vm.notifications.collectAsStateWithLifecycle()
     val userName by vm.userName.collectAsStateWithLifecycle()
+    val carryLine by vm.carryLine.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
@@ -167,11 +168,12 @@ fun SettingsScreen(
                 )
 
                 SwitchRow(
-                    title = "Roll over last month",
-                    subtitle = "Carry last month's leftover (or overspend) into this one.",
+                    title = "Roll over leftover money",
+                    subtitle = "Unspent budget from last month is added to this one. Overspending always carries over, so it's never forgotten.",
                     checked = form.rollover,
                     onCheckedChange = vm::setRollover,
                 )
+                carryLine?.let { Hint(it) }
 
                 Button(
                     onClick = vm::savePlan,

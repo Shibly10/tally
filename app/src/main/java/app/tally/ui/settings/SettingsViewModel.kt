@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -150,6 +151,11 @@ class SettingsViewModel(
 
     // ---- Notifications ----
     val notifications: StateFlow<NotificationSettings> = settings.notifications
+
+    /** "$120 overspent in November is taken off this month's budget", or null. */
+    val carryLine: StateFlow<String?> = repo.observeSnapshot(month, java.time.LocalDate.now())
+        .map { it.carryLine }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     // ---- About you ----
     val userName: StateFlow<String> = settings.userName

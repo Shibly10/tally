@@ -21,7 +21,7 @@ data class AiSettings(
 }
 
 data class ModelUsage(val model: String, val inputTokens: Long, val outputTokens: Long, val price: TokenPrice) {
-    val costCents: Long? get() = if (price.isKnown) price.costCents(inputTokens, outputTokens) else null
+    val costDollars: Double? get() = if (price.isKnown) price.costDollars(inputTokens, outputTokens) else null
 }
 
 data class UsageSnapshot(
@@ -33,11 +33,11 @@ data class UsageSnapshot(
 ) {
     val totalTokens get() = inputTokens + outputTokens
 
-    /** Sum of what can be priced. Null when nothing has been used yet. */
-    val estimatedCostCents: Long? get() = perModel.mapNotNull { it.costCents }.takeIf { it.isNotEmpty() }?.sum()
+    /** Sum of what can be priced, in dollars, unrounded. Null when nothing priced has been used. */
+    val estimatedCostDollars: Double? get() = perModel.mapNotNull { it.costDollars }.takeIf { it.isNotEmpty() }?.sum()
 
     /** True when some tokens were used on a model with no price set, so the estimate is low. */
-    val costIsPartial: Boolean get() = perModel.any { it.costCents == null && (it.inputTokens + it.outputTokens) > 0 }
+    val costIsPartial: Boolean get() = perModel.any { it.costDollars == null && (it.inputTokens + it.outputTokens) > 0 }
 }
 
 data class NotificationSettings(

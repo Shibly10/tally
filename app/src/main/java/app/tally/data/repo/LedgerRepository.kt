@@ -16,11 +16,15 @@ import app.tally.data.model.TxSource
 import app.tally.data.model.TxType
 import app.tally.domain.BudgetMath
 import app.tally.domain.Dates
+import app.tally.domain.MonthFigures
 import app.tally.domain.MonthSnapshot
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -78,6 +82,48 @@ class LedgerRepository(private val db: AppDatabase) {
     fun observePlan(month: YearMonth): Flow<MonthlyPlanEntity?> = plans.observe(Dates.key(month))
     suspend fun getPlan(month: YearMonth): MonthlyPlanEntity? = plans.get(Dates.key(month))
     suspend fun savePlan(plan: MonthlyPlanEntity) = plans.upsert(plan)
+
+    /**
+     * A new month starts with last month's plan, so the budget, goal and roll-over choice
+     * carry on without asking, and an overspend has somewhere to land. Returns true if a
+     * plan was created.
+     */
+    suspend fun ensurePlan(month: YearMonth): Boolean {
+        if (plans.get(Dates.key(month)) != null) return false
+        val previous = plans.get(Dates.key(month.minusMonths(1))) ?: return false
+        plans.upsert(previous.copy(monthKey = Dates.key(month)))
+        return true
+    }
+
+    /** What the previous months hand on to [month], signed. Looks back at most a year. */
+    suspend fun carryInto(month: YearMonth): Long {
+        if (plans.get(Dates.key(month.minusMonths(1))) == null) return 0
+        var start = month.minusMonths(1)
+        var steps = 0
+        while (steps < MAX_CARRY_MONTHS && plans.get(Dates.key(start.minusMonths(1))) != null) {
+            start = start.minusMonths(1)
+            steps++
+        }
+        val figures = mutableListOf<MonthFigures>()
+        var m = start
+        while (m.isBefore(month)) {
+            val plan = plans.get(Dates.key(m))
+            val (from, to) = Dates.range(m)
+            val next = m.plusMonths(1)
+            figures += MonthFigures(
+                plan = plan,
+                incomeCents = transactions.total(TxType.INCOME.name, from, to),
+                spentCents = transactions.total(TxType.EXPENSE.name, from, to),
+                nextRollsOverLeftover = plans.get(Dates.key(next))?.rollover ?: plan?.rollover ?: false,
+            )
+            m = next
+        }
+        return BudgetMath.carryForward(figures)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun observeCarry(month: YearMonth): Flow<Long> =
+        plans.observeLedgerVersion().mapLatest { carryInto(month) }.distinctUntilChanged()
 
     // ---- Subscriptions ----
     fun observeSubscriptions(): Flow<List<SubscriptionEntity>> = subscriptions.observeActive()
@@ -201,26 +247,17 @@ class LedgerRepository(private val db: AppDatabase) {
     // ---- Month snapshot (everything the dashboard and the assistant need) ----
 
     fun observeSnapshot(month: YearMonth, today: LocalDate): Flow<MonthSnapshot> {
-        val previous = month.minusMonths(1)
-        val previousFlow = combine(
-            observePlan(previous),
-            observeTotal(TxType.INCOME, previous),
-            observeTotal(TxType.EXPENSE, previous),
-        ) { plan, income, spent -> Triple(plan, income, spent) }
-
-        val extras = combine(observeSubscriptions(), previousFlow, observeEarmarked(month)) { subs, prev, earmarked ->
-            Triple(subs, prev, earmarked)
+        val extras = combine(observeSubscriptions(), observeCarry(month), observeEarmarked(month)) { subs, carry, earmarked ->
+            Triple(subs, carry, earmarked)
         }
         return combine(
             observePlan(month),
             observeTotal(TxType.INCOME, month),
             observeTotal(TxType.EXPENSE, month),
             extras,
-        ) { plan, income, spent, (subs, prev, earmarked) ->
+        ) { plan, income, spent, (subs, carry, earmarked) ->
             val effectivePlan = plan ?: MonthlyPlanEntity(monthKey = Dates.key(month))
-            val rollover = if (effectivePlan.rollover && prev.first != null) {
-                BudgetMath.effectiveBudget(prev.first!!, prev.second, 0) - prev.third
-            } else 0L
+            val rollover = if (plan != null) carry else 0L
             val (_, monthEnd) = Dates.range(month)
             // Charges still to come this month. Anything due today or earlier has already
             // been posted by processDueSubscriptions and is inside `spent`.
@@ -243,4 +280,8 @@ class LedgerRepository(private val db: AppDatabase) {
 
     suspend fun snapshot(month: YearMonth, today: LocalDate): MonthSnapshot =
         observeSnapshot(month, today).first()
+
+    companion object {
+        private const val MAX_CARRY_MONTHS = 12
+    }
 }

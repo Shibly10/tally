@@ -16,6 +16,10 @@ data class MonthSnapshot(
     val isConfigured: Boolean,
     val incomeCents: Long,
     val spentCents: Long,
+    /**
+     * Carried in from last month, signed. Negative is last month's overspend, which always
+     * carries; positive is leftover, which carries only with roll-over on.
+     */
     val rolloverCents: Long,
     /** Subscription charges still due later this month. */
     val upcomingCents: Long,
@@ -46,8 +50,26 @@ data class MonthSnapshot(
     val dailyPaceCents: Long = spentCents / daysElapsed
     val projectedSpendCents: Long = dailyPaceCents * daysInMonth
 
+    /** The month the carry came from, for labels like "carried from November". */
+    val previousMonthName: String get() = Dates.monthName(month.minusMonths(1))
+
+    /** One short line about the carry, or null when there is none. */
+    val carryLine: String?
+        get() = when {
+            rolloverCents < 0 -> "${Money.format(-rolloverCents)} overspent in $previousMonthName is taken off this month's budget."
+            rolloverCents > 0 -> "${Money.format(rolloverCents)} left over from $previousMonthName is added to this month's budget."
+            else -> null
+        }
+
     /** One or two plain sentences on where the month stands, for the check-in card and notification. */
-    fun checkinSummary(): String {
+    fun checkinSummary(): String = buildString {
+        append(statusSentence())
+        if (isConfigured && rolloverCents < 0) {
+            append(" This month already absorbs ${Money.format(-rolloverCents)} overspent in $previousMonthName.")
+        }
+    }
+
+    private fun statusSentence(): String {
         val month = Dates.monthName(this.month)
         val days = "$daysLeft ${if (daysLeft == 1) "day" else "days"} left"
         return when {
@@ -109,11 +131,20 @@ enum class Answer { YES, TIGHT, NO, NO_PLAN }
 
 data class Verdict(val answer: Answer, val message: String)
 
+/** One past month's figures, enough to work out what it hands on to the next. */
+data class MonthFigures(
+    val plan: MonthlyPlanEntity?,
+    val incomeCents: Long,
+    val spentCents: Long,
+    /** Whether the month *after* this one wants leftover money rolled in. */
+    val nextRollsOverLeftover: Boolean,
+)
+
 object BudgetMath {
     /**
      * Budget mode: the number you typed. Savings mode: income minus the goal, using
      * whichever is larger of expected income and what has actually come in so far.
-     * Rollover is added signed, so overspending last month shrinks this month.
+     * The carry is added signed, so overspending last month shrinks this month.
      */
     fun effectiveBudget(plan: MonthlyPlanEntity, incomeCents: Long, rolloverCents: Long): Long {
         val base = when (plan.mode) {
@@ -121,5 +152,28 @@ object BudgetMath {
             PlanMode.SAVINGS -> maxOf(plan.expectedIncomeCents, incomeCents) - plan.savingsGoalCents
         }
         return base + rolloverCents
+    }
+
+    /**
+     * Walks months oldest first and returns what the last one hands on to the month after
+     * it. Overspending always carries forward as a negative amount; leftover money carries
+     * only when the receiving month asks for it. A month with no plan breaks the chain.
+     */
+    fun carryForward(months: List<MonthFigures>): Long {
+        var carry = 0L
+        for (m in months) {
+            val plan = m.plan
+            if (plan == null) {
+                carry = 0
+                continue
+            }
+            val remaining = effectiveBudget(plan, m.incomeCents, carry) - m.spentCents
+            carry = when {
+                remaining < 0 -> remaining
+                m.nextRollsOverLeftover -> remaining
+                else -> 0
+            }
+        }
+        return carry
     }
 }

@@ -96,11 +96,13 @@ flowchart LR
 |---|---|
 | 💸 **Safe to spend today** | One number on Home: what's left after upcoming subscriptions and planned payments, spread over the days remaining. It animates when you log something. |
 | 🎯 **Budget or savings goal** | Same arithmetic from two sides. Income − Budget = Savings goal; edit any two and the third follows. |
+| 📊 **Insights** | Where the money went: a category ring you can tap, each category against last month, day-by-day bars with your daily budget line, top places, biggest expenses, and plain-English observations. |
+| ↪️ **Overspend carries over** | Go over this month and next month's budget shrinks by that amount, shown on Home so it is never forgotten. Leftover money can carry too, if you switch it on. A new month copies last month's plan. |
 | ⌨️ **Quick-add in plain words** | `coffee 6.50`, `got paid 2400`, `can I spend 80 on shoes?`, `call dentist tomorrow 3pm`, `pay rent 1200 on the 15th`. Works offline; understands anything with an AI key. |
 | 📝 **Notes that know about money** | Sticky notes with checklists, colours, due times, loud reminders, repeats. A note with an amount is earmarked against the budget until you tick it, and ticking it offers to log the expense. |
 | 🌅 **Your day** | A Today card with overdue and due notes, a "Your day" sheet on first open, a one-line morning notification, and a budget check-in every few days. |
 | 🧾 **Receipts** | System camera, on-device text recognition, AI extraction of merchant / total / date / items, a review sheet before saving. Photos are deleted after reading. |
-| 🔁 **Subscriptions** | Due dates, billing cycles, cancel-by reminders, monthly commitment, automatic posting of charges. Suggests charges that look recurring. |
+| 🔁 **Subscriptions** | Due dates, billing cycles, cancel-by reminders, monthly commitment, automatic posting of charges. Suggests charges that look recurring. Add or cancel from chat: `netflix 15.49 monthly`, `cancel netflix`. |
 | 💬 **Chat** | A persisted conversation with the same brain. Replies are tagged by what they did (Logged, Noted, Done, Yes, No) and every write has a one-tap Undo. |
 | 📱 **Widget** | Today's safe-to-spend on the home screen. |
 | 📤 **Export** | Transactions and subscriptions as CSV through the share sheet. |

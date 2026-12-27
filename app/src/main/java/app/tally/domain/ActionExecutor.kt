@@ -22,6 +22,7 @@ sealed class AssistantAction {
     data class SetBudget(val cents: Long) : AssistantAction()
     data class SetSavingsGoal(val cents: Long) : AssistantAction()
     data class AddSubscription(val name: String, val cents: Long, val cycle: BillingCycle, val nextDue: LocalDate) : AssistantAction()
+    data class RemoveSubscription(val name: String) : AssistantAction()
     data class AddNote(
         val title: String,
         val body: String? = null,
@@ -203,6 +204,10 @@ class ActionExecutor(
             }
 
             is AssistantAction.AddSubscription -> {
+                val existing = findSubscription(action.name)
+                if (existing != null && existing.amountCents == action.cents) {
+                    return ActionOutcome("${existing.name} is already in your subscriptions at ${Money.format(existing.amountCents)} ${existing.cycle.label.lowercase()}.")
+                }
                 val category = repo.getCategories().firstOrNull { it.name == "Subscriptions" }
                 repo.addSubscription(
                     SubscriptionEntity(
@@ -214,11 +219,38 @@ class ActionExecutor(
                     ),
                 )
                 ActionOutcome(
-                    "Added ${action.name}: ${Money.format(action.cents)} ${action.cycle.label.lowercase()}, " +
-                        "next on ${Dates.formatShort(action.nextDue)}.",
+                    "Added ${action.name} to your subscriptions: ${Money.format(action.cents)} ${action.cycle.label.lowercase()}, " +
+                        "next charge ${Dates.formatShort(action.nextDue)}. You can change the date in the Subs tab.",
+                )
+            }
+
+            is AssistantAction.RemoveSubscription -> {
+                val sub = findSubscription(action.name)
+                if (sub == null) {
+                    val names = repo.allSubscriptions().map { it.name }
+                    return ActionOutcome(
+                        if (names.isEmpty()) "You don't have any subscriptions to remove."
+                        else "I couldn't find a subscription called “${action.name}”. Yours are: ${names.joinToString(", ")}.",
+                    )
+                }
+                // Marked inactive rather than deleted, so charges already logged keep their link.
+                repo.updateSubscription(sub.copy(active = false))
+                ActionOutcome(
+                    "Removed ${sub.name} (${Money.format(sub.amountCents)} ${sub.cycle.label.lowercase()}) from your subscriptions. " +
+                        "No more charges or reminders; past charges stay in Activity.",
                 )
             }
         }
+    }
+
+    /** Closest active subscription by name: exact, then contained either way, then normalised. */
+    suspend fun findSubscription(name: String): SubscriptionEntity? {
+        val needle = name.trim().lowercase()
+        if (needle.isBlank()) return null
+        val subs = repo.allSubscriptions()
+        return subs.firstOrNull { it.name.equals(needle, ignoreCase = true) }
+            ?: subs.firstOrNull { it.name.lowercase().contains(needle) || (needle.contains(it.name.lowercase()) && it.name.length > 2) }
+            ?: subs.firstOrNull { RecurringDetector.normalize(it.name) == RecurringDetector.normalize(needle) }
     }
 
     private fun hintFor(title: String): String? = QuickParser.hintCategory(title.lowercase())

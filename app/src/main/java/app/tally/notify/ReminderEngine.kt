@@ -24,6 +24,7 @@ class ReminderEngine(
 ) {
     suspend fun run(today: LocalDate = LocalDate.now(), hour: Int = LocalTime.now().hour) {
         // Post any charges that came due, so reminders and check-ins see fresh numbers.
+        runCatching { repo.ensurePlan(YearMonth.from(today)) }
         runCatching { repo.processDueSubscriptions(today) }
 
         val prefs = settings.notifications.value

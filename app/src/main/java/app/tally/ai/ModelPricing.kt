@@ -8,11 +8,12 @@ package app.tally.ai
 data class TokenPrice(val inputPerMillion: Double, val outputPerMillion: Double) {
     val isKnown: Boolean get() = inputPerMillion > 0 || outputPerMillion > 0
 
-    /** Cost in cents for the given token counts. */
-    fun costCents(inputTokens: Long, outputTokens: Long): Long {
-        val dollars = inputTokens * inputPerMillion / 1_000_000 + outputTokens * outputPerMillion / 1_000_000
-        return Math.round(dollars * 100)
-    }
+    /**
+     * Exact cost in dollars. Kept as a Double on purpose: a few thousand tokens cost a
+     * fraction of a cent, and rounding each figure to whole cents made the total stick at $0.
+     */
+    fun costDollars(inputTokens: Long, outputTokens: Long): Double =
+        inputTokens * inputPerMillion / 1_000_000 + outputTokens * outputPerMillion / 1_000_000
 }
 
 object ModelPricing {
