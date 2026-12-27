@@ -54,7 +54,7 @@ import app.tally.domain.Dates
 import app.tally.domain.Money
 import java.time.LocalDate
 
-private val rowShape = RoundedCornerShape(18.dp)
+
 
 /**
  * One note as a list row: colour bar, check circle, title, a line of small tags, and a
@@ -82,8 +82,8 @@ fun NoteRow(
 
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = rowShape,
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainer, border = app.tally.ui.theme.cardBorder(),
         onClick = onClick,
     ) {
         Row(Modifier.height(IntrinsicSize.Min)) {

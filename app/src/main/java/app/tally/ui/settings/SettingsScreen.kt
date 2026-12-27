@@ -58,6 +58,7 @@ fun SettingsScreen(
     val notifications by vm.notifications.collectAsStateWithLifecycle()
     val userName by vm.userName.collectAsStateWithLifecycle()
     val carryLine by vm.carryLine.collectAsStateWithLifecycle()
+    val themeStyle by vm.themeStyle.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
@@ -88,7 +89,7 @@ fun SettingsScreen(
     }
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         Column(
@@ -100,6 +101,8 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text("Settings", style = MaterialTheme.typography.headlineMedium)
+
+            AppearanceCard(current = themeStyle, onPick = vm::setThemeStyle)
 
             SettingsCard(title = "About you") {
                 var nameField by remember(userName) { mutableStateOf(userName) }
@@ -226,7 +229,7 @@ fun SettingsScreen(
 internal fun SettingsCard(title: String, content: @Composable () -> Unit) {
     Surface(
         shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        color = MaterialTheme.colorScheme.surfaceContainer, border = app.tally.ui.theme.cardBorder(),
     ) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium)

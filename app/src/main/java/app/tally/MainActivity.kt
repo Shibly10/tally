@@ -27,6 +27,7 @@ import app.tally.ui.lock.LockGate
 import app.tally.ui.lock.LockScreen
 import app.tally.ui.navigation.TallyNavHost
 import app.tally.ui.onboarding.OnboardingScreen
+import app.tally.ui.theme.TallyBackdrop
 import app.tally.ui.theme.TallyTheme
 import app.tally.widget.WidgetUpdater
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -62,15 +63,18 @@ class MainActivity : FragmentActivity() {
         setContent {
             val factory = remember { TallyViewModelFactory(container) }
             CompositionLocalProvider(LocalViewModelFactory provides factory) {
-                TallyTheme {
+                val style by container.settings.themeStyle.collectAsStateWithLifecycle()
+                TallyTheme(style) {
                     val onboarded by container.settings.onboardingDone.collectAsStateWithLifecycle()
                     val isLocked by locked.collectAsStateWithLifecycle()
-                    if (!onboarded) {
-                        OnboardingScreen(onDone = {})
-                    } else {
-                        // The lock is an opaque overlay, not a replacement: the screens underneath,
-                        // their view models and any pending activity result (a receipt photo) survive.
-                        Box(Modifier.fillMaxSize()) {
+                    Box(Modifier.fillMaxSize()) {
+                        // Painted once behind every screen; screens keep transparent backgrounds.
+                        TallyBackdrop()
+                        if (!onboarded) {
+                            OnboardingScreen(onDone = {})
+                        } else {
+                            // The lock is an opaque overlay, not a replacement: the screens underneath,
+                            // their view models and any pending activity result (a receipt photo) survive.
                             TallyNavHost(container.uiEvents)
                             if (isLocked) LockScreen(onUnlock = ::showBiometricPrompt)
                         }

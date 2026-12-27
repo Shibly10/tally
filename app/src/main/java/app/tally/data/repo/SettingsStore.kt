@@ -4,6 +4,7 @@ import android.content.Context
 import app.tally.ai.ModelPricing
 import app.tally.ai.ProviderKind
 import app.tally.ai.TokenPrice
+import app.tally.ui.theme.ThemeStyle
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.time.YearMonth
@@ -71,6 +72,21 @@ class SettingsStore(context: Context) {
 
     private val _notifications = MutableStateFlow(readNotifications())
     val notifications: StateFlow<NotificationSettings> = _notifications
+
+    // ---- Appearance ----
+
+    private val _themeStyle = MutableStateFlow(readThemeStyle())
+    /** The look picked in Settings. New installs and upgrades start on Circuit; Classic is one tap away. */
+    val themeStyle: StateFlow<ThemeStyle> = _themeStyle
+
+    fun setThemeStyle(style: ThemeStyle) {
+        prefs.edit().putString(KEY_THEME, style.name).apply()
+        _themeStyle.value = style
+    }
+
+    private fun readThemeStyle(): ThemeStyle =
+        prefs.getString(KEY_THEME, null)?.let { name -> ThemeStyle.entries.firstOrNull { it.name == name } }
+            ?: ThemeStyle.CIRCUIT
 
     // ---- Who you are (stays on the phone; never sent to an AI provider) ----
 
@@ -284,6 +300,7 @@ class SettingsStore(context: Context) {
         private const val KEY_DAILY_BRIEFING = "daily_briefing"
         private const val KEY_LOUD_NOTES = "loud_note_reminders"
         private const val KEY_USER_NAME = "user_name"
+        private const val KEY_THEME = "theme_style"
         private const val KEY_ONBOARDED = "onboarding_done"
         private const val KEY_LAST_MORNING = "last_morning_summary_day"
         private const val KEY_LAST_BRIEFING = "last_briefing_day"

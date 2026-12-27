@@ -23,6 +23,7 @@ import app.tally.data.repo.UsageSnapshot
 import app.tally.domain.Dates
 import app.tally.domain.Money
 import app.tally.notify.ReminderEngine
+import app.tally.ui.theme.ThemeStyle
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -156,6 +157,10 @@ class SettingsViewModel(
     val carryLine: StateFlow<String?> = repo.observeSnapshot(month, java.time.LocalDate.now())
         .map { it.carryLine }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    // ---- Appearance ----
+    val themeStyle: StateFlow<ThemeStyle> = settings.themeStyle
+    fun setThemeStyle(style: ThemeStyle) = settings.setThemeStyle(style)
 
     // ---- About you ----
     val userName: StateFlow<String> = settings.userName

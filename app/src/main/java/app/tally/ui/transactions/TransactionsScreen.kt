@@ -72,7 +72,7 @@ fun TransactionsScreen(
     LaunchedEffect(Unit) { receiptVm.saved.collect { snackbar.showSnackbar(it, withDismissAction = true) } }
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,
         snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {

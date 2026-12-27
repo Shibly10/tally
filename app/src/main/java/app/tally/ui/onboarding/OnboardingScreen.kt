@@ -74,7 +74,7 @@ fun OnboardingScreen(
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
 
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    Surface(Modifier.fillMaxSize(), color = androidx.compose.ui.graphics.Color.Transparent) {
         Column(
             Modifier
                 .fillMaxSize()

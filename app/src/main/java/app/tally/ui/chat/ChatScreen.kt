@@ -67,10 +67,6 @@ import app.tally.ui.LocalViewModelFactory
 import app.tally.ui.components.ConfirmDeleteDialog
 import app.tally.ui.components.MessageInputBar
 import app.tally.ui.components.TypingDots
-import app.tally.ui.theme.Amber
-import app.tally.ui.theme.Coral
-import app.tally.ui.theme.Lilac
-import app.tally.ui.theme.Mint
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -182,7 +178,7 @@ private fun ChatHeader(statusChip: String, detail: String, busy: Boolean, aiOn: 
             .background(
                 Brush.verticalGradient(
                     listOf(
-                        (if (aiOn) Mint else Lilac).copy(alpha = 0.10f),
+                        (if (aiOn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary).copy(alpha = 0.10f),
                         Color.Transparent,
                     ),
                 ),
@@ -223,6 +219,8 @@ private fun ChatHeader(statusChip: String, detail: String, busy: Boolean, aiOn: 
 /** Tally's face: a soft mint-to-lilac sphere that breathes while thinking. */
 @Composable
 private fun Orb(size: androidx.compose.ui.unit.Dp, pulsing: Boolean) {
+    val primary = MaterialTheme.colorScheme.primary
+    val secondary = MaterialTheme.colorScheme.secondary
     val transition = rememberInfiniteTransition(label = "orb")
     val scale by transition.animateFloat(
         initialValue = 1f,
@@ -237,7 +235,7 @@ private fun Orb(size: androidx.compose.ui.unit.Dp, pulsing: Boolean) {
             .clip(CircleShape)
             .background(
                 Brush.radialGradient(
-                    colors = listOf(Color.White.copy(alpha = 0.35f), Mint, Lilac.copy(alpha = 0.9f)),
+                    colors = listOf(Color.White.copy(alpha = 0.35f), primary, secondary.copy(alpha = 0.9f)),
                     radius = size.value * 1.6f,
                 ),
             ),
@@ -263,18 +261,29 @@ private val userShape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bot
 private val assistantShape = RoundedCornerShape(topStart = 6.dp, topEnd = 22.dp, bottomStart = 22.dp, bottomEnd = 22.dp)
 
 /** What an assistant reply did, read from its first words, for the little tag above it. */
-private data class ReplyTag(val label: String, val color: Color)
+private enum class Tone { GOOD, NOTE, BAD, WARN }
+
+private data class ReplyTag(val label: String, val tone: Tone)
 
 private fun tagFor(text: String): ReplyTag? = when {
-    text.startsWith("Logged") || text.startsWith("Done and logged") -> ReplyTag("LOGGED", Mint)
-    text.startsWith("Added") -> ReplyTag("ADDED", Mint)
-    text.startsWith("Noted") -> ReplyTag("NOTED", Lilac)
-    text.startsWith("Done") -> ReplyTag("DONE", Lilac)
-    text.startsWith("Yes") -> ReplyTag("YES", Mint)
-    text.startsWith("No.") || text.startsWith("No,") -> ReplyTag("NO", Coral)
-    text.startsWith("You can, but") -> ReplyTag("TIGHT", Amber)
-    text.contains("(AI unavailable") -> ReplyTag("OFFLINE", Amber)
+    text.startsWith("Logged") || text.startsWith("Done and logged") -> ReplyTag("LOGGED", Tone.GOOD)
+    text.startsWith("Added") -> ReplyTag("ADDED", Tone.GOOD)
+    text.startsWith("Removed") -> ReplyTag("REMOVED", Tone.NOTE)
+    text.startsWith("Noted") -> ReplyTag("NOTED", Tone.NOTE)
+    text.startsWith("Done") -> ReplyTag("DONE", Tone.NOTE)
+    text.startsWith("Yes") -> ReplyTag("YES", Tone.GOOD)
+    text.startsWith("No.") || text.startsWith("No,") -> ReplyTag("NO", Tone.BAD)
+    text.startsWith("You can, but") -> ReplyTag("TIGHT", Tone.WARN)
+    text.contains("(AI unavailable") -> ReplyTag("OFFLINE", Tone.WARN)
     else -> null
+}
+
+@Composable
+private fun toneColor(tone: Tone): Color = when (tone) {
+    Tone.GOOD -> MaterialTheme.colorScheme.primary
+    Tone.NOTE -> MaterialTheme.colorScheme.secondary
+    Tone.BAD -> MaterialTheme.colorScheme.error
+    Tone.WARN -> MaterialTheme.colorScheme.tertiary
 }
 
 private val timeFmt = DateTimeFormatter.ofPattern("h:mm a", Locale.US)
@@ -299,11 +308,11 @@ private fun Bubble(message: ChatMessage, onUndo: () -> Unit, modifier: Modifier 
                 Modifier
                     .widthIn(max = 300.dp)
                     .clip(userShape)
-                    .background(Brush.linearGradient(listOf(Mint, Lilac.copy(alpha = 0.85f))))
+                    .background(Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary.copy(alpha = 0.85f))))
                     .then(copy)
                     .padding(horizontal = 14.dp, vertical = 10.dp),
             ) {
-                Text(message.text, style = MaterialTheme.typography.bodyLarge, color = Color(0xFF0A0D12))
+                Text(message.text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onPrimary)
             }
             Text(time, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 3.dp, end = 4.dp))
         }
@@ -323,9 +332,9 @@ private fun Bubble(message: ChatMessage, onUndo: () -> Unit, modifier: Modifier 
                 Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                     tag?.let {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(6.dp).clip(CircleShape).background(it.color))
+                            Box(Modifier.size(6.dp).clip(CircleShape).background(toneColor(it.tone)))
                             Spacer(Modifier.width(6.dp))
-                            Text(it.label, style = MaterialTheme.typography.labelSmall, color = it.color)
+                            Text(it.label, style = MaterialTheme.typography.labelSmall, color = toneColor(it.tone))
                         }
                         Spacer(Modifier.height(4.dp))
                     }

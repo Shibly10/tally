@@ -146,7 +146,7 @@ private fun OverviewCard(insights: MonthInsights, selected: Long?, onSelect: (Lo
     val selectedIndex = insights.categories.indexOfFirst { InsightsViewModel.keyOf(it.categoryId) == selected }.takeIf { it >= 0 }
     val focus = selectedIndex?.let { insights.categories[it] }
 
-    Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainer) {
+    Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainer, border = app.tally.ui.theme.cardBorder()) {
         Column(Modifier.padding(20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 DonutChart(
@@ -243,7 +243,7 @@ fun StackedBar(categories: List<CategoryShare>, modifier: Modifier = Modifier) {
 
 @Composable
 private fun ObservationsCard(lines: List<String>) {
-    Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainer) {
+    Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainer, border = app.tally.ui.theme.cardBorder()) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("WHAT STANDS OUT", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             lines.forEach { line ->
@@ -274,8 +274,8 @@ private fun CategoryRow(
 ) {
     val color = CategoryPalette.color(share.colorIndex)
     Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = if (expanded) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer,
+        shape = MaterialTheme.shapes.large,
+        color = if (expanded) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainer, border = app.tally.ui.theme.cardBorder(),
         onClick = onClick,
     ) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
@@ -338,7 +338,7 @@ private fun DailyCard(insights: MonthInsights, snapshot: MonthSnapshot?, month: 
     val dailyBudget = snapshot?.takeIf { it.isConfigured && it.budgetCents > 0 }?.let { it.budgetCents / month.lengthOfMonth() }
     val todayIndex = if (YearMonth.from(today) == month) today.dayOfMonth - 1 else null
     val hot = insights.daily.withIndex().maxByOrNull { it.value }?.takeIf { it.value > 0 }
-    Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainer) {
+    Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainer, border = app.tally.ui.theme.cardBorder()) {
         Column(Modifier.padding(20.dp)) {
             DailyBars(
                 daily = insights.daily,
@@ -386,7 +386,7 @@ private fun Legend(color: Color, label: String) {
 @Composable
 private fun PlacesCard(insights: MonthInsights) {
     val top = insights.places.first().cents
-    Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainer) {
+    Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainer, border = app.tally.ui.theme.cardBorder()) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             insights.places.forEachIndexed { i, place ->
                 Row(verticalAlignment = Alignment.CenterVertically) {

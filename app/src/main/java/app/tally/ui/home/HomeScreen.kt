@@ -8,6 +8,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -150,7 +151,7 @@ fun HomeScreen(
     }
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         LazyColumn(
@@ -317,6 +318,7 @@ private fun HeroCard(snapshot: MonthSnapshot, onOpenSettings: () -> Unit) {
         }
         if (held.isNotEmpty()) append("\n${held.joinToString(" · ")} still to come")
     }
+    val heroBorder = app.tally.ui.theme.cardBorder()
 
     Box(
         Modifier
@@ -335,7 +337,8 @@ private fun HeroCard(snapshot: MonthSnapshot, onOpenSettings: () -> Unit) {
                     radius = size.width * 0.38f,
                     center = Offset(size.width * 0.86f, size.height * 0.20f),
                 )
-            },
+            }
+            .then(heroBorder?.let { Modifier.border(it, shape) } ?: Modifier),
     ) {
         Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -392,7 +395,7 @@ private fun StatRow(snapshot: MonthSnapshot) {
 private fun WhereItWentCard(shares: List<CategoryShare>, onOpenInsights: () -> Unit) {
     Surface(
         shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        color = MaterialTheme.colorScheme.surfaceContainer, border = app.tally.ui.theme.cardBorder(),
         onClick = onOpenInsights,
     ) {
         Column(Modifier.padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 12.dp)) {
@@ -436,7 +439,7 @@ private fun WhereItWentCard(shares: List<CategoryShare>, onOpenInsights: () -> U
 /** Today's notes (overdue first) and charges, tickable in place. */
 @Composable
 private fun TodayCard(state: HomeUiState, today: LocalDate, onOpenNotes: () -> Unit, onComplete: (NoteEntity) -> Unit) {
-    Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainer) {
+    Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainer, border = app.tally.ui.theme.cardBorder()) {
         Column(Modifier.padding(start = 20.dp, end = 8.dp, top = 16.dp, bottom = 10.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -510,7 +513,7 @@ private fun CheckinCard(
     busy: Boolean,
     onNewTip: () -> Unit,
 ) {
-    Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainer) {
+    Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainer, border = app.tally.ui.theme.cardBorder()) {
         Column(Modifier.padding(20.dp)) {
             Text("CHECK-IN", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(6.dp))
