@@ -26,6 +26,10 @@ no Tally account, no subscription, and no server in between you and the provider
 Built for one person's Pixel, installed over USB, no Play Store, no fees. Shared here in case
 it's useful to you too.
 
+**[⬇ Download the latest APK](https://github.com/Shibly10/tally/releases/latest)**: signed, about 5 MB, Android 11 or newer.
+Open it on your phone and allow installing from your browser or Files app when asked. Updates
+install over the top and keep your data.
+
 ## How to use it
 
 1. **Install it** (see below), open it, and answer three screens: your first name, optional
@@ -221,6 +225,8 @@ Two workflows under `.github/workflows`:
 - **Build** runs on every push and pull request and uploads a debug APK as an artifact.
 - **Release** runs on a `v*` tag, builds the release APK and attaches it to a GitHub Release.
   With the four secrets named at the top of `release.yml` the APK is signed with your key.
+  To ship a new version: bump `versionCode` and `versionName` in `app/build.gradle.kts`,
+  commit, then `git tag -a vX.Y.Z -m "..."` and `git push origin vX.Y.Z`.
 
 ## Privacy and security
 
