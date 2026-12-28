@@ -215,11 +215,18 @@ private fun typographyFor(style: ThemeStyle): Typography = when (style) {
 @Composable
 fun TallyTheme(style: ThemeStyle = ThemeStyle.CLASSIC, content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalTallyStyle provides styleFor(style)) {
+        val scheme = schemeFor(style)
         MaterialTheme(
-            colorScheme = schemeFor(style),
+            colorScheme = scheme,
             typography = typographyFor(style),
             shapes = shapesFor(style),
-            content = content,
-        )
+        ) {
+            // Screens sit on a transparent Scaffold over the backdrop, so nothing else sets
+            // a light text colour: give plain text and icons the background's "on" colour.
+            CompositionLocalProvider(
+                androidx.compose.material3.LocalContentColor provides scheme.onBackground,
+                content = content,
+            )
+        }
     }
 }

@@ -87,14 +87,16 @@ fun NoteRow(
         onClick = onClick,
     ) {
         Row(Modifier.height(IntrinsicSize.Min)) {
-            // Colour bar down the left edge.
+            // Colour bar down the left edge, inset so rounded or cut corners don't clip it.
             Box(
                 Modifier
-                    .width(5.dp)
+                    .padding(start = 10.dp, top = 14.dp, bottom = 14.dp)
+                    .width(4.dp)
                     .fillMaxHeight()
+                    .clip(CircleShape)
                     .background(if (note.done) accent.copy(alpha = 0.35f) else accent),
             )
-            Column(Modifier.weight(1f).padding(start = 12.dp, end = 4.dp, top = 12.dp, bottom = 12.dp)) {
+            Column(Modifier.weight(1f).padding(start = 10.dp, end = 4.dp, top = 12.dp, bottom = 12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     CheckCircle(done = note.done, accent = accent, onClick = onComplete)
                     Spacer(Modifier.width(12.dp))
